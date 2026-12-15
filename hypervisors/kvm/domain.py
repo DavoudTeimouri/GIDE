@@ -2,8 +2,8 @@
 Everything is pure string building so examples/tests need no host."""
 import xml.etree.ElementTree as ET
 
-from lib.vfio import libvirt_address, normalize_bdf
-from lib.network import vm_mac
+from gide_core.vfio import libvirt_address, normalize_bdf
+from hypervisors.kvm.network import vm_mac
 
 
 def hostdev_xml(source_bdf):

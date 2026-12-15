@@ -12,9 +12,9 @@ sudo nvidia-smi -i $GPU -mig 0
 # stop every process using the GPU (containers, DCGM exporter, persistenced)
 sudo systemctl stop nvidia-persistenced
 sudo fuser -v /dev/nvidia*         # must be empty
-python3 gide.py bind --gpu 4 --yes # driver_override + remove/rescan + vfio-pci bind
+python3 hypervisors/kvm/gide_kvm.py bind --gpu 4 --yes # driver_override + remove/rescan + vfio-pci bind
 lspci -D -s 0000:a9:00.0 -k        # Kernel driver in use: vfio-pci
-python3 gide.py vm define vm-vfio-00 --yes
+python3 hypervisors/kvm/gide_kvm.py vm define vm-vfio-00 --yes
 ```
 
 GIDE never unloads the `nvidia` module and never kills processes — a failed

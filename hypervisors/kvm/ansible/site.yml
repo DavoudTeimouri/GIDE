@@ -1,0 +1,14 @@
+# KVM host prerequisites. Ubuntu 24.04 LTS, x86_64, IOMMU-capable BIOS.
+# MIG/VFIO binding + domain XML: hypervisors/kvm/gide_kvm.py (not Ansible).
+---
+- hosts: all
+  become: true
+  tasks:
+    - ansible.builtin.include_tasks: tasks/kvm.yml
+    - ansible.builtin.include_tasks: tasks/iommu.yml
+    - ansible.builtin.include_tasks: tasks/nat-network.yml
+
+  handlers:
+    - name: update grub
+      ansible.builtin.command: update-grub
+      changed_when: true

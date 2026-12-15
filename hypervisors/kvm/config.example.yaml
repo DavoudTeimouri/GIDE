@@ -1,8 +1,10 @@
-# GIDE example inventory - copy to config.yaml and edit on target host.
+# GIDE example inventory (KVM) - copy to config.yaml and edit on target host.
 # BDFs below are placeholders (0000:<bus>:00.<fn>). Replace with real values
 # from `nvidia-smi --query-gpu=index,pci.bus_id,name --format=csv` and
 # `lspci -Dnn | grep -i nvidia` on the target host. MIG profile placement is
 # validated live by nvidia-smi; GIDE never guesses profile IDs.
+
+hypervisor: kvm
 
 host:
   name: gpuhost01

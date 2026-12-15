@@ -28,7 +28,7 @@ hardware-valid placements are accepted; e.g. `4g.71gb + 3g.71gb`,
 `4g.71gb + 2g.35gb + 1g.18gb`, or `7g.141gb`.
 
 GIDE drives this per GPU from `config.yaml` (`mig: true`):
-`python3 gide.py mig apply --gpu 0 --yes`. Enable is skipped when
+`python3 hypervisors/kvm/gide_kvm.py mig apply --gpu 0 --yes`. Enable is skipped when
 `nvidia-smi -q` already reports `MIG Mode: Enabled` (Hopper toggles MIG on
 demand, no reboot/reset needed).
 
@@ -46,8 +46,8 @@ GIDE refuses nothing here by itself — stop the VMs using those VFs first
 
 ```bash
 # host: bind the VF (not the PF) to vfio-pci
-python3 gide.py bind --gpu 0 --yes          # binds VF BDFs from config/sysfs
-python3 gide.py vm define vm-small-00 --yes # domain XML with <hostdev> = VF
+python3 hypervisors/kvm/gide_kvm.py bind --gpu 0 --yes          # binds VF BDFs from config/sysfs
+python3 hypervisors/kvm/gide_kvm.py vm define vm-small-00 --yes # domain XML with <hostdev> = VF
 ```
 
 Domain snippet (`examples/vm-mig-small.xml` is the full rendered file):

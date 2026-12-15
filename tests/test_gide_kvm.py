@@ -1,19 +1,19 @@
-"""GIDE core self-checks: YAML subset, BDF, domain XML, MIG parsing, plan.
-Runnable anywhere: python3 -m unittest discover -s tests -v"""
+"""KVM unit tests. Run: python3 -m unittest discover -s tests -v"""
 
 import os
 import sys
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, REPO)
 
-from lib.config import load_config, parse_yaml_subset
-from lib.domain import domain_xml, validate
-from lib.mig import parse_create_output, parse_lgip, plan_gpu_policy
-from lib.network import guest_macs_on_bridge, masquerade_present, vm_mac
-from lib.vfio import bdf_parts, libvirt_address, normalize_bdf
+from gide_core.config import load_config, parse_yaml_subset
+from gide_core.mig import parse_create_output, parse_lgip, plan_gpu_policy
+from gide_core.vfio import bdf_parts, libvirt_address, normalize_bdf
+from hypervisors.kvm.domain import domain_xml, validate
+from hypervisors.kvm.network import guest_macs_on_bridge, masquerade_present, vm_mac
 
-ROOT = os.path.join(os.path.dirname(__file__), "..")
+ROOT = os.path.join(REPO, "hypervisors", "kvm")
 
 LGIP_SAMPLE = """
 +-----------------------------------------------------------------------------+
@@ -45,6 +45,7 @@ class TestConfig(unittest.TestCase):
         self.assertEqual([g["index"] for g in mig_off], [4, 5, 6, 7])
         self.assertGreaterEqual(len(cfg["vms"]), 5)
         self.assertEqual(cfg["network"]["mode"], "nat")
+        self.assertEqual(cfg.get("hypervisor"), "kvm")
 
     def test_subset_empty_list_and_strings(self):
         cfg = parse_yaml_subset("a: []\nb: x\nc:\n  - name: v\n    n: 3\n")
@@ -94,7 +95,7 @@ class TestDomain(unittest.TestCase):
         vm = next(v for v in cfg["vms"] if v["gpu_type"] == "mig-vgpu")
         xml = domain_xml(vm, cfg)
         self.assertEqual(validate(xml), [])
-        self.assertIn('bus="0x18"', xml)  # VF bus from vf_bdf
+        self.assertIn('bus="0x18"', xml)
         self.assertIn('managed="no"', xml)
         self.assertIn('network="default"', xml)
 

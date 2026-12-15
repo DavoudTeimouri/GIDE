@@ -1,0 +1,33 @@
+---
+- name: Install KVM/libvirt stack
+  ansible.builtin.apt:
+    name:
+      - qemu-kvm
+      - libvirt-daemon-system
+      - libvirt-clients
+      - bridge-utils
+      - virtinst
+      - ovmf
+      - cpu-checker
+      - linux-tools-common
+      - linux-tools-generic
+      - dmidecode
+      - pciutils
+      - kmod
+    state: present
+    update_cache: true
+  tags: [kvm]
+
+- name: Ensure libvirt group has current user
+  ansible.builtin.user:
+    name: "{{ ansible_user_id }}"
+    groups: libvirt,kvm
+    append: true
+  tags: [kvm]
+
+- name: Enable libvirtd
+  ansible.builtin.service:
+    name: libvirtd
+    state: started
+    enabled: true
+  tags: [kvm]

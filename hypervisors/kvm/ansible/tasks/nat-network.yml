@@ -1,0 +1,7 @@
+---
+- name: Default NAT network active and autostart (idempotent)
+  ansible.builtin.shell: |
+    virsh net-info default | grep -q 'Active:.*yes' || virsh net-start default
+    virsh net-autostart default
+  changed_when: false
+  tags: [network]

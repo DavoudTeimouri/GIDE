@@ -2,13 +2,13 @@
 
 ## 1. Base packages
 
-`ansible/host.yml` installs: `qemu-kvm libvirt-daemon-system libvirt-clients
+`hypervisors/kvm/ansible/site.yml` installs: `qemu-kvm libvirt-daemon-system libvirt-clients
 bridge-utils virtinst ovmf cpu-checker linux-tools-* dmidecode pciutils kmod`,
 puts the deploy user in `libvirt,kvm`, enables `libvirtd`, starts network
 `default` with autostart.
 
 ```bash
-ansible-playbook -i <host>, ansible/host.yml        # or run tasks manually
+ansible-playbook -i <host>, hypervisors/kvm/ansible/site.yml        # or run tasks manually
 sudo kvm-ok                                          # VT-x/AMD-V check
 ```
 
@@ -29,7 +29,7 @@ ls /sys/kernel/iommu_groups | wc -l                 # >0 required
 lspci -D | grep -i nvidia
 ```
 
-`ansible/host.yml` sets the parameter for the detected CPU vendor;
+`hypervisors/kvm/ansible/site.yml` sets the parameter for the detected CPU vendor;
 `gide.py check` verifies `/proc/cmdline` + IOMMU groups dir.
 
 ## 3. VFIO modules
@@ -55,7 +55,7 @@ Order matters: driver first, `reboot`, then `gide.py mig apply` /
 did — H200 is fine either way, GIDE verifies state after the command.
 
 MIG mode is **not persistent across reboots**: after reboot, re-run
-`python3 gide.py mig apply --yes` (enable-skip logic makes it idempotent),
+`python3 hypervisors/kvm/gide_kvm.py mig apply --yes` (enable-skip logic makes it idempotent),
 then re-bind VFs/PFs (`gide.py bind`) if the guest VMs use them.
 VM autostart (`virsh autostart`) starts guests at boot; bind before start —
 if a VF is still on the host `nvidia` driver when libvirt starts the VM,
@@ -65,6 +65,6 @@ the VM fails to start. Boot order in GIDE terms:
 ## 5. Verify
 
 ```bash
-python3 gide.py check      # IOMMU cmdline, GPU drivers, NAT, domain XML
-python3 gide.py status     # MIG profiles/free counts, VF drivers, VM list
+python3 hypervisors/kvm/gide_kvm.py check      # IOMMU cmdline, GPU drivers, NAT, domain XML
+python3 hypervisors/kvm/gide_kvm.py status     # MIG profiles/free counts, VF drivers, VM list
 ```
