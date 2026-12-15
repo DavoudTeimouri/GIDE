@@ -40,7 +40,7 @@ Fill this table before changing anything. Everything later reads from it.
 | Guest gateway (= host virbr IP) | `<192.168.122.1>` |
 | Published services (host port → guest IP:port) | `<none or list, Step 9>` |
 | GPU driver branch (host) | `<branch>` |
-| GPU driver — whole-GPU guests | `<standard proprietary; branch>` |
+| GPU driver — whole-GPU guests | `<server/open; branch>` |
 | GPU driver — MIG/vGPU guests | `<AI Enterprise vGPU; branch or none>` |
 | CUDA / container toolkit (where) | `<host / guest / none>` |
 | Storage pool path (host) | `<e.g. /var/lib/libvirt/images>` |
@@ -236,8 +236,8 @@ different driver jobs; do not confuse them:
 
 | # | Driver job | Installs where? | Required when | Type |
 |---|---|---|---|---|
-| A | Host PF driver (`nvidia`) | **Host only** | Any MIG-on GPU (host owns MIG + VFs), host CUDA/DCGM use | Proprietary data-center branch |
-| B | Whole-GPU guest driver | **Guest only** (per VM) | PF passed whole via VFIO (MIG-off GPUs, or MIG-inside-guest) | Standard proprietary data-center branch |
+| A | Host PF driver (`nvidia`) | **Host only** | Any MIG-on GPU (host owns MIG + VFs), host CUDA/DCGM use | Server driver, **open kernel modules** (`nvidia-open`); vGPU host component only for plan-A MIG VMs (see note) |
+| B | Whole-GPU guest driver | **Guest only** (per VM) | PF passed whole via VFIO (MIG-off GPUs, or MIG-inside-guest) | Server driver, open kernel modules where supported; otherwise server per support matrix |
 | C | vGPU guest driver + license client | **Guest only** (per MIG VM) | MIG VF (SR-IOV VF) passed to VM | NVIDIA AI Enterprise vGPU guest driver |
 | D | CUDA toolkit / container toolkit | Where CUDA runs (guest, or host if host compute) | GPU workloads/containers | Version ≤ driver CUDA support |
 
@@ -258,16 +258,19 @@ Placement rules (memorize):
   match the host driver branch (Step 11B). Whole-GPU guests (B) may
   run a different supported branch, but keeping one branch everywhere
   simplifies updates — customize only with a recorded reason.
-- **Open kernel module (`nvidia-open`) ≠ vGPU guest driver.** Open
-  DKMS does not drive MIG VFs. Use it only where NVIDIA docs support
-  it for whole-GPU data-center devices, never for MIG VF guests (C).
+- **Open kernel modules are the server default** for Jobs A/B where
+  NVIDIA supports the GPU (current datacenter GPUs). **Open ≠ vGPU
+  guest driver:** Job C guests never use open DKMS; they use the AI
+  Enterprise vGPU guest driver. Plan-A hosts additionally install
+  the matched vGPU host component (4.2 note). Never mix open +
+  proprietary kernel modules on one host.
 
 Decision matrix by GPU plan:
 
 | GPU plan | Host installs | VM receives | Guest installs | License |
 |---|---|---|---|---|
-| A: MIG-on, instances → VMs (preferred slicing) | A: proprietary branch | VF per VM | C: AI Enterprise vGPU + `nvidia-gridd` | AI Enterprise required |
-| B: MIG-off, whole PF → VM | A only if another GPU is MIG-on or host compute needed; bound PF needs none | PF | B: standard proprietary | None |
+| A: MIG-on, instances → VMs (preferred slicing) | A: server/open branch (+ vGPU host component) | VF per VM | C: AI Enterprise vGPU + `nvidia-gridd` | AI Enterprise required |
+| B: MIG-off, whole PF → VM | A only if another GPU is MIG-on or host compute needed; bound PF needs none | PF | B: server/open | None |
 | C: MIG inside one whole-GPU guest (license-free slicing) | as B | PF | B in guest, then MIG created *inside* guest; containers use guest MIG devices | None |
 
 If plan row A has no AI Enterprise license, do not promise MIG VMs:
@@ -278,8 +281,8 @@ How to pick the branch:
 
 1. Confirm GPU(s) supported by the branch in NVIDIA docs for your
    distro/kernel (datacenter driver matrix).
-2. Pick **one** current production branch for host (A). Newer branch
-   than minimum; avoid mixing `-open` and proprietary on one host.
+2. Pick **one** current production branch for host (A), server/open
+   modules where supported; never mix open + proprietary on one host.
 3. Whole-GPU guests (B): same branch by default.
 4. vGPU guests (C): guest driver version from the matched vGPU
    release for the host branch; host component is the NVIDIA vGPU
@@ -291,46 +294,98 @@ How to pick the branch:
 Confirm before install: Step 0 driver rows filled, plan A/B/C per GPU
 chosen, licensing for A rows confirmed or plan changed.
 
-### 4.2 Install host driver (Job A)
+### 4.2 Install host driver (Job A) — pinned server driver, no auto-install
+
+**Never use auto driver selection** (distro auto-install commands or
+desktop recommended-driver picks). Auto-selection can choose a desktop
+branch, mix open/proprietary modules, or change branch on upgrade and
+break MIG/vGPU matching. Install **one pinned server branch** with
+its dependencies, kernel headers, Fabric Manager and persistence
+daemon, then hold it against upgrades.
+
+Package set (all must match the same branch `<branch>`):
+
+| Package (Ubuntu/Debian names) | Purpose | Required? |
+|---|---|---|
+| `nvidia-driver-<branch>` + `nvidia-open-kernel-modules-<branch>` (open flavor) | Kernel modules + user-space (`nvidia-smi`, NVML) | **Yes** (Job A) |
+| `linux-headers-$(uname -r)`, `build-essential`, `dkms` | Build kernel modules for current/future kernels | **Yes** |
+| `nvidia-fabricmanager-<branch>` | NVLink/NVSwitch fabric init on fabric GPUs | **Yes when fabric-connected** |
+| `nvidia-persistenced` | Keeps driver initialized on host | Recommended |
+| `nvidia-utils-<branch>` | `nvidia-smi` tools (usually via meta-package) | Yes (via meta) |
+| CUDA toolkit / `libnvidia-ml-dev` (Job D) | Only where host CUDA work compiles/runs | Only where needed |
 
 Pre-checks:
 
 ```bash
 uname -r
+cat /etc/os-release | head -3
 mokutil --sb-state 2>/dev/null || true   # Secure Boot?
 lspci -Dnn | grep -i nvidia
 lsmod | grep nouveau || echo "nouveau not loaded"
+dpkg -l | grep -E "nvidia|fabricmanager" || echo "no nvidia packages yet"
 ```
 
-If `nouveau` is loaded, unload/blacklist it before the proprietary
-install (distro package does this; manual `.run` installs must):
+Remove any previous/mixed driver first (stop GPU workloads per
+Step 5 before purging):
+
+```bash
+sudo apt purge -y 'nvidia-*' 'libnvidia-*'   # only if wrong/mixed set present
+```
+
+Blacklist `nouveau` before installing:
 
 ```bash
 sudo tee /etc/modprobe.d/blacklist-nouveau.conf >/dev/null <<'EOF'
 blacklist nouveau
 options nouveau modeset=0
 EOF
-sudo update-initramfs -u   # Ubuntu/Debian; RHEL: dracut --force
+sudo update-initramfs -u   # Ubuntu/Debian; RHEL family: sudo dracut --force
 ```
 
-Ubuntu/Debian (distro package, preferred):
+Dependencies first, then pinned driver (Ubuntu/Debian; substitute
+your `<branch>` everywhere — never bare unversioned driver names):
 
 ```bash
-sudo ubuntu-drivers devices                 # recommended driver for this host
-sudo ubuntu-drivers autoinstall             # or pin: sudo apt install nvidia-driver-<branch>
-sudo reboot
+sudo apt update
+sudo apt install -y linux-headers-$(uname -r) build-essential dkms
+sudo apt install -y nvidia-driver-<branch> nvidia-open-kernel-modules-<branch>
+sudo apt install -y nvidia-fabricmanager-<branch>
+sudo apt install -y nvidia-persistenced
+sudo systemctl enable nvidia-persistenced nvidia-fabricmanager 2>/dev/null || true
 ```
 
-RHEL family: install the distro/RPMFusion/NVIDIA-repo branch for your
-kernel (`dnf install nvidia-driver-<branch>` per vendor docs), then
-reboot. Any `.run` installer: run after Step 1 packages, stop display
-manager services it names, reboot after.
+RHEL family: distro/NVIDIA repo names differ — install
+`kernel-devel-$(uname -r) gcc make dkms` first, then same-branch
+server driver + open modules + `nvidia-fabricmanager-<branch>` +
+`nvidia-persistenced`, enable services. `.run` server installer only
+if distro packages unavailable: stop services it names, same pinned
+branch.
 
-Secure Boot: if `mokutil` reports enabled and module load fails,
-enroll the MOK key the installer/DKMS provides
-(`mokutil --import /var/lib/dkms/mok.key` pattern per distro docs,
-reboot to MOK manager) or disable Secure Boot by policy decision.
-Do not proceed with a half-loaded driver.
+**vGPU host exception (plan A only):** MIG VMs (Job C) also need the
+NVIDIA vGPU **host** driver component from the matched vGPU release
+for `<branch>`, installed per NVIDIA vGPU host docs. Do not substitute
+the plain server package and hope MIG VFs work in guests. Record in
+Step 0 which host component was installed. Plans B/C hosts use the
+plain server/open set above.
+
+Hold branch against surprise upgrades:
+
+```bash
+apt-mark hold nvidia-driver-<branch> nvidia-open-kernel-modules-<branch> nvidia-fabricmanager-<branch>
+```
+
+Secure Boot: if enabled and module load fails, enroll the MOK key
+DKMS provides (`mokutil --import /var/lib/dkms/mok.key` pattern per
+distro docs, confirm in MOK manager) or disable Secure Boot by
+recorded policy. Never proceed with mixed/half-loaded modules.
+
+Reboot, then start fabric before persistence:
+
+```bash
+sudo systemctl start nvidia-fabricmanager
+sudo systemctl start nvidia-persistenced
+systemctl is-active nvidia-fabricmanager nvidia-persistenced
+```
 
 Verify host driver (before any VFIO binding):
 
@@ -339,23 +394,23 @@ nvidia-smi
 nvidia-smi -L
 nvidia-smi --query-gpu=index,name,driver_version --format=csv
 nvidia-smi --query-gpu=index,pci.bus_id,name --format=csv
-lspci -D -s <pf-bdf>:00.0 -k 2>/dev/null || lspci -Dnn | grep -i nvidia
+dkms status | grep nvidia
+lspci -Dnn | grep -i nvidia
 ```
 
-Expected: every planned PF lists, driver version = chosen branch,
-CUDA version in header ≥ planned toolkit (Job D). Record index→BDF
-into Step 0.
+Expected: every planned PF lists; version = pinned `<branch>`;
+modules are **open** flavor; CUDA header ≥ planned toolkit (Job D);
+Fabric Manager active (or cleanly not-required, non-fabric GPUs).
+Record index→BDF + branch + module flavor into Step 0.
 
-**Customize:** branch number, install source (distro vs NVIDIA repo
-`.run`), Secure Boot on/off policy, `nvidia-persistenced` enable,
-persistence mode (`nvidia-smi -pm 1`) only when host owns GPUs long-term.
+**Customize:** `<branch>`, RHEL package names, Fabric Manager
+required/not-required, Secure Boot policy, hold policy, persistence
+mode (`nvidia-smi -pm 1`) only when host owns GPUs long-term.
 
-Expected after install: host driver present. **No guest has a driver
-yet** — guest installs happen in Step 12 (guest-driver part). VMs without passthrough
-(template VMs, Step 10) must have *no* NVIDIA guest driver baked
-unless the template is a dedicated whole-GPU template (if you bake
-Job B into a template, mark it `gpu-template`, never clone it to
-MIG VF guests needing Job C).
+Expected after install: pinned server/open host driver present.
+**No guest has a driver yet** — guest installs in Step 12. Template
+VMs (Step 10) must have *no* NVIDIA guest driver baked unless a
+dedicated `gpu-template` (Job B clones only, never Job C guests).
 
 Confirm: `nvidia-smi` clean on all host-visible GPUs, branch recorded.
 
@@ -1061,17 +1116,24 @@ matching its plan row (Step 4.1). Order per VM:
 4. Verify `nvidia-smi` in guest (below). Fix branch/type mismatch
    before installing CUDA/containers.
 
-**Whole-GPU guest (Jobs B / plan B or C)** — standard proprietary:
+**Whole-GPU guest (Jobs B / plan B or C)** — pinned server branch,
+no auto-install (same rule as 4.2):
 
 ```bash
-# Ubuntu/Debian example, inside guest; RHEL: dnf equivalent per vendor docs
-sudo ubuntu-drivers autoinstall   # or: sudo apt install nvidia-driver-<branch>
+# Inside guest:
+sudo apt purge -y 'nvidia-*' 2>/dev/null || true   # if wrong/mixed set present
+sudo apt install -y linux-headers-$(uname -r) build-essential dkms
+sudo apt install -y nvidia-driver-<branch> nvidia-open-kernel-modules-<branch>
+sudo apt install -y nvidia-fabricmanager-<branch>   # only if guest got fabric GPUs
+sudo apt-mark hold nvidia-driver-<branch> nvidia-open-kernel-modules-<branch>
+sudo systemctl start nvidia-fabricmanager 2>/dev/null || true
 sudo reboot
 nvidia-smi                        # expect full supported GPU
 ```
 
-Remove any `nvidia-open` DKMS in this guest first if present and the
-plan calls for proprietary (`dpkg -l | grep nvidia`, reinstall branch).
+Remove any conflicting/mixed driver packages in this guest first
+(`dpkg -l | grep nvidia`); keep exactly the pinned server set.
+RHEL guests: dnf equivalents with same branch.
 Plan C only: after Job B verifies, run MIG commands *inside* this
 guest (`nvidia-smi -mig 1`, `-cgi … -C`) and attach guest MIG devices
 to containers/workloads in the guest. Host stays MIG-off for this GPU.
@@ -1080,7 +1142,7 @@ to containers/workloads in the guest. Host stays MIG-off for this GPU.
 
 ```bash
 # Inside guest, from the NVIDIA vGPU guest driver package matching
-# the HOST branch (Step 4.1). Do NOT use ubuntu-drivers / -open here.
+# the HOST branch (Step 4.1). Do NOT use distro auto-install / open here.
 # Generic sequence; exact package names per NVIDIA vGPU docs:
 sudo systemctl stop nvidia-gridd 2>/dev/null || true
 # install <vgpu-guest-driver-package> for host branch <branch>
@@ -1182,7 +1244,9 @@ nvidia-smi
 - [ ] Step 0 table complete, values from this host only.
 - [ ] OS supported/current; updates applied; IOMMU groups > 0.
 - [ ] `nvidia-smi` lists all host GPUs; VFIO modules load.
-- [ ] Driver jobs A/B/C/D chosen per GPU (4.1); host branch recorded; licensing for MIG VF guests confirmed or plan C/B chosen.
+- [ ] Driver jobs A/B/C/D chosen per GPU (4.1); pinned server branch +
+      open modules recorded, no auto-install; Fabric Manager state
+      recorded; MIG VF licensing confirmed or plan C/B chosen.
 - [ ] MIG-off: `Disabled` + PF on `vfio-pci`. MIG-on: `Enabled` +
       instances via `-C` + each VF on `vfio-pci`.
 - [ ] Networks: NAT active/autostart; ip_forward=1, MASQUERADE present (6.3–6.4).
@@ -1203,7 +1267,8 @@ nvidia-smi
 | Instance without compute instance | Recreate with `-C` (11B) |
 | No VF in `virtfn*` | MIG enabled? instances exist? `nvidia-smi -L` (11B) |
 | VM no GPU | `dumpxml` source BDF, binding, `managed="no"` (12) |
-| Guest driver fails | wrong job installed (host vs guest, B vs C/open) or branch mismatch — redo 4.1 + Step 12 guest install |
+| Guest driver fails | wrong job/flavor (mixed open+proprietary, B↔C, auto pick) or branch mismatch — purge to pinned set, redo 4.1 + Step 12 |
+| Fabric Manager failed / NVLink down | same-branch fabricmanager installed, started before persistenced (4.2) |
 | Host `nvidia-smi` missing a bound GPU | expected once `vfio-pci` bound; check `lspci -k` (11), not host `nvidia-smi` |
 | MIG guest limited/eval mode | license server/token in `nvidia-gridd` config (12) |
 | Guest MAC/IP seen on LAN | bridge/hostdev NIC or routed guest subnet — remove, NAT-only (6.5, 9) |
