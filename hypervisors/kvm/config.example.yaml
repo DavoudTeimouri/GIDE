@@ -49,7 +49,7 @@ gpus:
     mode: mig-vgpu
     bdf: "0000:86:00.0"
     instances:
-      - profile: 7g.141gb
+      - profile: <full-profile>
         count: 1
   - index: 4
     mig: false
@@ -131,7 +131,7 @@ vms:
     disk_gb: 500
     gpu_index: 3
     gpu_type: mig-vgpu
-    mig_profile: 7g.141gb
+    mig_profile: <full-profile>
     mig_slot: 0
     vf_bdf: "0000:86:00.1"
     mac: ""

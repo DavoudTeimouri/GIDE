@@ -23,7 +23,7 @@ libvirt's `default` network (`virsh net-dumpxml default`) already creates
 `virbr0`, DHCP/DNS for `192.168.122.0/24`, and the MASQUERADE rule. GIDE
 does not reinvent NAT: it attaches every VM NIC to `default`, pins a stable
 guest MAC in the domain XML, and verifies the live rules with
-`python3 hypervisors/kvm/gide_kvm.py net check` (net active/autostart, MASQUERADE present,
+`hypervisors/kvm/scripts/net.sh check` (net active/autostart, MASQUERADE present,
 bridge present).
 
 Guest MAC choice:
@@ -54,7 +54,7 @@ of preference:
 ## Verification
 
 ```bash
-python3 hypervisors/kvm/gide_kvm.py net check
+hypervisors/kvm/scripts/net.sh check
 virsh net-info default
 sudo iptables -t nat -L POSTROUTING -n | grep MASQUERADE
 bridge fdb show br virbr0        # guest MACs visible HERE only

@@ -1,5 +1,5 @@
 # KVM host prerequisites. Ubuntu 24.04 LTS, x86_64, IOMMU-capable BIOS.
-# MIG/VFIO binding + domain XML: hypervisors/kvm/gide_kvm.py (not Ansible).
+# MIG/VFIO binding + domain XML: hypervisors/kvm/scripts/*.sh (called by deploy.yml).
 ---
 - hosts: all
   become: true

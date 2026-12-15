@@ -12,19 +12,19 @@ sudo nvidia-smi -i $GPU -mig 0
 # stop every process using the GPU (containers, DCGM exporter, persistenced)
 sudo systemctl stop nvidia-persistenced
 sudo fuser -v /dev/nvidia*         # must be empty
-python3 hypervisors/kvm/gide_kvm.py bind --gpu 4 --yes # driver_override + remove/rescan + vfio-pci bind
+hypervisors/kvm/scripts/vfio.sh bind 0000:a9:00.0 --yes # driver_override + remove/rescan + vfio-pci bind
 lspci -D -s 0000:a9:00.0 -k        # Kernel driver in use: vfio-pci
-python3 hypervisors/kvm/gide_kvm.py vm define vm-vfio-00 --yes
+ansible-playbook hypervisors/kvm/ansible/deploy.yml
 ```
 
 GIDE never unloads the `nvidia` module and never kills processes — a failed
-unbind means something still holds the GPU; `gide.py check` prints the
+unbind means something still holds the GPU; `scripts/kvm.sh check` prints the
 current driver per GPU so you can see it.
 
 ## 2. Domain XML
 
 Full file: `examples/vm-full-gpu.xml`. Source address is the **PF BDF**.
-H200 data-center cards have no companion audio function, so no
+supported GPU data-center cards have no companion audio function, so no
 `multifunction` handling is needed (unlike consumer RTX cards).
 
 ```xml

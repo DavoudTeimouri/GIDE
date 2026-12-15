@@ -1,6 +1,4 @@
 config.yaml
+.gide-tmp/
 *.qcow2
 *.img
-__pycache__/
-*.pyc
-.venv/

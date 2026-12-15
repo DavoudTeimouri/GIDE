@@ -1,4 +1,4 @@
-# MIG instances as KVM vGPU VMs (H200)
+# MIG instances as KVM vGPU VMs (supported GPU)
 
 ## 1. What MIG is, in one paragraph
 
@@ -22,13 +22,13 @@ nvidia-smi -L                                # MIG devices + UUIDs
 ls -l  /sys/bus/pci/devices/0000:18:00.0/virtfn*   # PF -> VF BDFs
 ```
 
-H200 (141GB) profiles: `1g.18gb` (x7), `1g.18gb+me`, `1g.35gb` (x4),
-`2g.35gb` (x3), `3g.71gb` (x2), `4g.71gb` (x1), `7g.141gb` (x1). Only
+supported GPU (supported memory) profiles: `1g.18gb` (x7), `1g.18gb+me`, `1g.35gb` (x4),
+`2g.35gb` (x3), `3g.71gb` (x2), `4g.71gb` (x1), `<full-profile>` (x1). Only
 hardware-valid placements are accepted; e.g. `4g.71gb + 3g.71gb`,
-`4g.71gb + 2g.35gb + 1g.18gb`, or `7g.141gb`.
+`4g.71gb + 2g.35gb + 1g.18gb`, or `<full-profile>`.
 
 GIDE drives this per GPU from `config.yaml` (`mig: true`):
-`python3 hypervisors/kvm/gide_kvm.py mig apply --gpu 0 --yes`. Enable is skipped when
+`scripts/kvm.sh mig enable 0 --yes`. Enable is skipped when
 `nvidia-smi -q` already reports `MIG Mode: Enabled` (Hopper toggles MIG on
 demand, no reboot/reset needed).
 
@@ -46,8 +46,8 @@ GIDE refuses nothing here by itself — stop the VMs using those VFs first
 
 ```bash
 # host: bind the VF (not the PF) to vfio-pci
-python3 hypervisors/kvm/gide_kvm.py bind --gpu 0 --yes          # binds VF BDFs from config/sysfs
-python3 hypervisors/kvm/gide_kvm.py vm define vm-small-00 --yes # domain XML with <hostdev> = VF
+hypervisors/kvm/scripts/vfio.sh bind 0000:18:00.1 --yes          # binds VF BDFs from config/sysfs
+ansible-playbook hypervisors/kvm/ansible/deploy.yml # domain XML with <hostdev> = VF
 ```
 
 Domain snippet (`examples/vm-mig-small.xml` is the full rendered file):
@@ -67,7 +67,7 @@ owns MIG state. GIDE owns every bind.
 Guest side: install the **NVIDIA AI Enterprise (vGPU) guest driver** matching
 the host driver branch, plus `nvidia-gridd` license client. The standard
 open-kernel `nvidia` DKMS module does **not** drive vGPU/MIG VFs. Verify in
-guest: `nvidia-smi` shows the small profile (e.g. `NVIDIA H200 MIG 1g.18gb`).
+guest: `nvidia-smi` shows the small profile (e.g. `NVIDIA supported GPU MIG 1g.18gb`).
 
 ## 4. Alternative without vGPU license: MIG inside a VFIO guest
 
