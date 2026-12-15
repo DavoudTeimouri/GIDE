@@ -39,6 +39,10 @@ Fill this table before changing anything. Everything later reads from it.
 | NAT network name / bridge / subnet | `<default / virbr0 / 192.168.122.0/24>` |
 | Guest gateway (= host virbr IP) | `<192.168.122.1>` |
 | Published services (host port → guest IP:port) | `<none or list, Step 9>` |
+| GPU driver branch (host) | `<branch>` |
+| GPU driver — whole-GPU guests | `<standard proprietary; branch>` |
+| GPU driver — MIG/vGPU guests | `<AI Enterprise vGPU; branch or none>` |
+| CUDA / container toolkit (where) | `<host / guest / none>` |
 | Storage pool path (host) | `<e.g. /var/lib/libvirt/images>` |
 | Template (golden image) name | `<tpl-<os>>` |
 | NAT subnet | `<192.168.122.0/24>` |
@@ -224,27 +228,136 @@ kvm-ok
 virsh version && virsh list --all
 ```
 
-NVIDIA host driver (supported branch for your GPU + distro). Ubuntu
-example:
+### 4.1 Choose correct GPU drivers — and where each one installs
+
+Driver choice depends on **how the GPU reaches the VM**. Decide from
+the Step 0 GPU plan before installing anything. There are four
+different driver jobs; do not confuse them:
+
+| # | Driver job | Installs where? | Required when | Type |
+|---|---|---|---|---|
+| A | Host PF driver (`nvidia`) | **Host only** | Any MIG-on GPU (host owns MIG + VFs), host CUDA/DCGM use | Proprietary data-center branch |
+| B | Whole-GPU guest driver | **Guest only** (per VM) | PF passed whole via VFIO (MIG-off GPUs, or MIG-inside-guest) | Standard proprietary data-center branch |
+| C | vGPU guest driver + license client | **Guest only** (per MIG VM) | MIG VF (SR-IOV VF) passed to VM | NVIDIA AI Enterprise vGPU guest driver |
+| D | CUDA toolkit / container toolkit | Where CUDA runs (guest, or host if host compute) | GPU workloads/containers | Version ≤ driver CUDA support |
+
+Placement rules (memorize):
+
+- **Host driver is mandatory if any GPU is MIG-on**, even if the host
+  runs no CUDA workload. Without it there are no MIG instances/VFs.
+- **VFIO-bound devices use no NVIDIA driver on the host.** Once a PF
+  (MIG-off) or VF (MIG-on) is bound to `vfio-pci`, `nvidia-smi` on the
+  host no longer sees that device. That is correct — validation of
+  bound devices is `lspci -k` = `vfio-pci` (Step 11), not `nvidia-smi`.
+- **Guest driver is mandatory in every GPU VM.** A passed-through
+  GPU/VF without its guest driver shows in `lspci` but `nvidia-smi`
+  fails/absent. Install guest driver *after* passthrough works
+  (Step 12 order), except the vGPU license client config which can
+  be pre-baked into templates (Step 10 note).
+- **One host branch governs all vGPU guests.** vGPU guest driver must
+  match the host driver branch (Step 11B). Whole-GPU guests (B) may
+  run a different supported branch, but keeping one branch everywhere
+  simplifies updates — customize only with a recorded reason.
+- **Open kernel module (`nvidia-open`) ≠ vGPU guest driver.** Open
+  DKMS does not drive MIG VFs. Use it only where NVIDIA docs support
+  it for whole-GPU data-center devices, never for MIG VF guests (C).
+
+Decision matrix by GPU plan:
+
+| GPU plan | Host installs | VM receives | Guest installs | License |
+|---|---|---|---|---|
+| A: MIG-on, instances → VMs (preferred slicing) | A: proprietary branch | VF per VM | C: AI Enterprise vGPU + `nvidia-gridd` | AI Enterprise required |
+| B: MIG-off, whole PF → VM | A only if another GPU is MIG-on or host compute needed; bound PF needs none | PF | B: standard proprietary | None |
+| C: MIG inside one whole-GPU guest (license-free slicing) | as B | PF | B in guest, then MIG created *inside* guest; containers use guest MIG devices | None |
+
+If plan row A has no AI Enterprise license, do not promise MIG VMs:
+fall back to plan C (whole PF to one VM, MIG inside guest) or plan B
+(one VM per GPU). Record chosen rows for every GPU in Step 0.
+
+How to pick the branch:
+
+1. Confirm GPU(s) supported by the branch in NVIDIA docs for your
+   distro/kernel (datacenter driver matrix).
+2. Pick **one** current production branch for host (A). Newer branch
+   than minimum; avoid mixing `-open` and proprietary on one host.
+3. Whole-GPU guests (B): same branch by default.
+4. vGPU guests (C): guest driver version from the matched vGPU
+   release for the host branch; host component is the NVIDIA vGPU
+   host driver package for that branch.
+5. CUDA (D): toolkit version ≤ driver's CUDA version shown by
+   `nvidia-smi` header; container toolkit installed only where
+   containers run.
+
+Confirm before install: Step 0 driver rows filled, plan A/B/C per GPU
+chosen, licensing for A rows confirmed or plan changed.
+
+### 4.2 Install host driver (Job A)
+
+Pre-checks:
 
 ```bash
-sudo ubuntu-drivers autoinstall
-sudo reboot
-nvidia-smi
-nvidia-smi -L
-nvidia-smi --query-gpu=index,pci.bus_id,name --format=csv
+uname -r
+mokutil --sb-state 2>/dev/null || true   # Secure Boot?
 lspci -Dnn | grep -i nvidia
+lsmod | grep nouveau || echo "nouveau not loaded"
 ```
 
-Record GPU index → BDF mapping into the Step 0 table now.
+If `nouveau` is loaded, unload/blacklist it before the proprietary
+install (distro package does this; manual `.run` installs must):
 
-**Customize:** driver branch (`nvidia-driver-<branch>` package),
-Secure Boot module signing, `nouveau` blacklist before driver install
-only if using the distro driver package. Verify `nvidia-smi` shows
-every GPU before Step 5–6. If a GPU is missing, fix driver/BIOS/power
-first.
+```bash
+sudo tee /etc/modprobe.d/blacklist-nouveau.conf >/dev/null <<'EOF'
+blacklist nouveau
+options nouveau modeset=0
+EOF
+sudo update-initramfs -u   # Ubuntu/Debian; RHEL: dracut --force
+```
 
-Confirm: `kvm-ok` OK, `virsh` answers, `nvidia-smi` lists all GPUs.
+Ubuntu/Debian (distro package, preferred):
+
+```bash
+sudo ubuntu-drivers devices                 # recommended driver for this host
+sudo ubuntu-drivers autoinstall             # or pin: sudo apt install nvidia-driver-<branch>
+sudo reboot
+```
+
+RHEL family: install the distro/RPMFusion/NVIDIA-repo branch for your
+kernel (`dnf install nvidia-driver-<branch>` per vendor docs), then
+reboot. Any `.run` installer: run after Step 1 packages, stop display
+manager services it names, reboot after.
+
+Secure Boot: if `mokutil` reports enabled and module load fails,
+enroll the MOK key the installer/DKMS provides
+(`mokutil --import /var/lib/dkms/mok.key` pattern per distro docs,
+reboot to MOK manager) or disable Secure Boot by policy decision.
+Do not proceed with a half-loaded driver.
+
+Verify host driver (before any VFIO binding):
+
+```bash
+nvidia-smi
+nvidia-smi -L
+nvidia-smi --query-gpu=index,name,driver_version --format=csv
+nvidia-smi --query-gpu=index,pci.bus_id,name --format=csv
+lspci -D -s <pf-bdf>:00.0 -k 2>/dev/null || lspci -Dnn | grep -i nvidia
+```
+
+Expected: every planned PF lists, driver version = chosen branch,
+CUDA version in header ≥ planned toolkit (Job D). Record index→BDF
+into Step 0.
+
+**Customize:** branch number, install source (distro vs NVIDIA repo
+`.run`), Secure Boot on/off policy, `nvidia-persistenced` enable,
+persistence mode (`nvidia-smi -pm 1`) only when host owns GPUs long-term.
+
+Expected after install: host driver present. **No guest has a driver
+yet** — guest installs happen in Step 12 (guest-driver part). VMs without passthrough
+(template VMs, Step 10) must have *no* NVIDIA guest driver baked
+unless the template is a dedicated whole-GPU template (if you bake
+Job B into a template, mark it `gpu-template`, never clone it to
+MIG VF guests needing Job C).
+
+Confirm: `nvidia-smi` clean on all host-visible GPUs, branch recorded.
 
 Optional tools (install only if you will use them in Step 7):
 
@@ -769,6 +882,9 @@ Build one clean VM, install OS + base tools, generalize, clone from it.
 1. Create/install a base VM with **no GPU passthrough**, NAT network
    (Step 9) so updates work through host NAT. Install OS, security updates, SSH key,
    `cloud-init` if your guests use it, guest agents (`qemu-guest-agent`).
+   Install **no NVIDIA guest driver** in the base template (Step 4.1):
+   clones get Job B/C per VM in Step 12. Only a dedicated
+   `gpu-template` (whole-GPU clones only) may bake Job B.
 2. Customize the guest: hostname placeholder, remove SSH host keys
    and machine-id if cloning many guests (`rm /etc/ssh/ssh_host_*`,
    `truncate -s 0 /etc/machine-id`, cloud-init `datasource` cleanup),
@@ -935,17 +1051,65 @@ guest MAC (stable `52:54:00:…`, host-local under NAT, Step 9),
 autostart on/off, UEFI vs BIOS (`<os><type machine="q35">` + OVMF
 firmware paths from Step 4 distro), graphics (VNC/SPICE/none).
 
-Guest drivers after first GPU boot:
+Guest drivers after first GPU boot — install **inside the guest**
+matching its plan row (Step 4.1). Order per VM:
 
-- Whole-GPU guest: standard proprietary NVIDIA data-center driver.
-- MIG VF guest: NVIDIA AI Enterprise vGPU guest driver matching host
-  branch + license client (`nvidia-gridd`). License required. Open
-  kernel module does not drive vGPU VFs.
-- License-free slicing alternative: whole PF → one VM, create MIG
-  inside that guest for containers (Step 11 commands run in guest).
+1. Shut VM down, confirm hostdev source + `vfio-pci` binding (above).
+2. Start VM **without** expecting CUDA yet; confirm in guest:
+   `lspci | grep -i nvidia` shows the device.
+3. Install the correct guest driver (below), reboot guest.
+4. Verify `nvidia-smi` in guest (below). Fix branch/type mismatch
+   before installing CUDA/containers.
 
-Verify in guest: `nvidia-smi` shows full GPU or only its MIG profile;
-`lspci | grep -i nvidia` present.
+**Whole-GPU guest (Jobs B / plan B or C)** — standard proprietary:
+
+```bash
+# Ubuntu/Debian example, inside guest; RHEL: dnf equivalent per vendor docs
+sudo ubuntu-drivers autoinstall   # or: sudo apt install nvidia-driver-<branch>
+sudo reboot
+nvidia-smi                        # expect full supported GPU
+```
+
+Remove any `nvidia-open` DKMS in this guest first if present and the
+plan calls for proprietary (`dpkg -l | grep nvidia`, reinstall branch).
+Plan C only: after Job B verifies, run MIG commands *inside* this
+guest (`nvidia-smi -mig 1`, `-cgi … -C`) and attach guest MIG devices
+to containers/workloads in the guest. Host stays MIG-off for this GPU.
+
+**MIG VF guest (Job C / plan A)** — AI Enterprise vGPU, license required:
+
+```bash
+# Inside guest, from the NVIDIA vGPU guest driver package matching
+# the HOST branch (Step 4.1). Do NOT use ubuntu-drivers / -open here.
+# Generic sequence; exact package names per NVIDIA vGPU docs:
+sudo systemctl stop nvidia-gridd 2>/dev/null || true
+# install <vgpu-guest-driver-package> for host branch <branch>
+sudo systemctl enable --now nvidia-gridd   # license client checkout
+sudo reboot
+nvidia-smi                        # expect ONLY this MIG profile/device
+cat /var/log/nvidia-gridd.log 2>/dev/null || journalctl -u nvidia-gridd --no-pager | tail -20
+```
+
+Configure the license server/token per NVIDIA licensing docs
+(`gridd.conf` license server) before expecting full entitlement;
+without it the guest runs evaluation/limited. Never install Job B
+packages into a Job C guest — remove conflicting
+`nvidia-driver`/open DKMS first.
+
+**CUDA / containers (Job D)** — only after guest `nvidia-smi` passes:
+
+```bash
+nvidia-smi   # read CUDA Version in header first
+# install toolkit ≤ that version, or container toolkit in guest/host
+# where containers actually run; verify: nvcc --version / docker run … nvidia-smi
+```
+
+**Customize:** guest branch (= host branch for C; = host branch
+default for B), license server address/token, CUDA major version,
+persistenced in guest (`nvidia-persistenced` service).
+
+Verify in guest: whole-GPU shows full GPU; MIG guest shows only its
+assigned MIG instance/profile; `lspci` present in both.
 
 Confirm: every VM `dumpxml` hostdev source matches Step 0 table;
 one GPU/VF per VM; guest sees intended device.
@@ -1017,13 +1181,15 @@ nvidia-smi
 
 - [ ] Step 0 table complete, values from this host only.
 - [ ] OS supported/current; updates applied; IOMMU groups > 0.
-- [ ] `nvidia-smi` lists all GPUs; VFIO modules load.
+- [ ] `nvidia-smi` lists all host GPUs; VFIO modules load.
+- [ ] Driver jobs A/B/C/D chosen per GPU (4.1); host branch recorded; licensing for MIG VF guests confirmed or plan C/B chosen.
 - [ ] MIG-off: `Disabled` + PF on `vfio-pci`. MIG-on: `Enabled` +
       instances via `-C` + each VF on `vfio-pci`.
 - [ ] Networks: NAT active/autostart; ip_forward=1, MASQUERADE present (6.3–6.4).
 - [ ] No VM has bridge/hostdev NIC or LAN IP; guest default via virbr gateway.
 - [ ] Template clones distinct keys/hostnames; NAT works pre-GPU.
-- [ ] Each VM: one GPU source, `managed="no"`, guest `nvidia-smi` correct.
+- [ ] Each VM: one GPU source, `managed="no"`, guest driver type matches
+      plan (B whole-GPU / C vGPU+license), guest `nvidia-smi` correct.
 - [ ] Uplink shows host MAC/IP only; guest MACs only on virbr; published ports via host DNAT/proxy (9.4).
 - [ ] Remote `virsh` over SSH works; changes (Step 13) tested once.
 
@@ -1037,7 +1203,9 @@ nvidia-smi
 | Instance without compute instance | Recreate with `-C` (11B) |
 | No VF in `virtfn*` | MIG enabled? instances exist? `nvidia-smi -L` (11B) |
 | VM no GPU | `dumpxml` source BDF, binding, `managed="no"` (12) |
-| Guest driver fails | VFIO vs vGPU driver type/branch mismatch (12) |
+| Guest driver fails | wrong job installed (host vs guest, B vs C/open) or branch mismatch — redo 4.1 + Step 12 guest install |
+| Host `nvidia-smi` missing a bound GPU | expected once `vfio-pci` bound; check `lspci -k` (11), not host `nvidia-smi` |
+| MIG guest limited/eval mode | license server/token in `nvidia-gridd` config (12) |
 | Guest MAC/IP seen on LAN | bridge/hostdev NIC or routed guest subnet — remove, NAT-only (6.5, 9) |
 | Guest cannot reach internet | ip_forward (6.3), MASQUERADE/FORWARD (6.4), guest gateway/DNS (9.2) |
 | Published port dead | DNAT/proxy + host firewall (9.4); guest binds NAT IP |
