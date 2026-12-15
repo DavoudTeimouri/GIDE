@@ -14,6 +14,15 @@ host. Confirm each expected result before moving on.
 Supported GPU = any NVIDIA GPU that supports MIG and PCIe passthrough
 on your driver branch. GPU model is never assumed in this guide.
 
+> **Network rule (non-negotiable):** VMs are never exposed to any
+> physical network. Every VM NIC attaches to a host-local NAT network
+> (`virbr0` or your custom virbr). All VM traffic — outbound internet,
+> inbound published services, guest↔guest, guest↔host management —
+> goes through the host. No bridged NICs, no SR-IOV NIC passthrough,
+> no VM IP routed on the LAN. See Step 6 (host routing/gateway) and
+> Step 9 (NAT-only networks). If a design needs this, stop and redesign
+> before Step 9.
+
 ---
 
 ## 0. Record your plan first
@@ -26,6 +35,10 @@ Fill this table before changing anything. Everything later reads from it.
 | Hostname | `<gpuhost01>` |
 | Admin user | `<user>` |
 | Uplink NIC (physical network) | `<eno1>` |
+| Host IP / gateway / DNS (uplink) | `<host-ip>/<prefix>, via <gateway>, dns <dns>` |
+| NAT network name / bridge / subnet | `<default / virbr0 / 192.168.122.0/24>` |
+| Guest gateway (= host virbr IP) | `<192.168.122.1>` |
+| Published services (host port → guest IP:port) | `<none or list, Step 9>` |
 | Storage pool path (host) | `<e.g. /var/lib/libvirt/images>` |
 | Template (golden image) name | `<tpl-<os>>` |
 | NAT subnet | `<192.168.122.0/24>` |
@@ -46,7 +59,8 @@ GPU plan (one row per physical GPU):
 
 Rules: MIG on/off is **per physical GPU**. One MIG instance → one VM.
 Whole GPU → one VM. At least some GPUs MIG on, some MIG off, when that
-split is intended.
+split is intended. VM networking is NAT-only through the host
+(Step 9); no bridged/passthrough NICs, no guest route off-host (6.5).
 
 **Customize:** rename VMs, resize the table to your GPU count, change
 the MIG layout column. Later steps never hardcode these values.
@@ -273,7 +287,7 @@ qemu-img info /var/lib/libvirt/images/<vm-name>.qcow2
 follow libvirt pool docs for target-server settings), disk size/format
 (`raw` only for fixed performance with space reserved), backing files
 for templates (Step 11), filesystem (`ext4`/`xfs`), separate data disk
-(`--disk path=...,bus=virtio` at install, Step 13).
+(`--disk path=...,bus=virtio` at install, Step 12).
 
 Best practice: one pool per purpose (`default` for VMs, separate pool
 for ISOs/templates), `autostart` on every pool guests depend on, never
@@ -284,23 +298,46 @@ Confirm: pool active + autostart, image readable by libvirt
 
 ---
 
-## 6. Host network preparation
+## 6. Host network, routing, and gateway configuration
 
-Inventory first:
+Design: **the host is the only router and gateway for all VMs.**
+VMs live on host-local NAT bridges (`virbr0`, …). The host forwards
+NAT traffic from those bridges out its single uplink. Guests never
+get a LAN IP, LAN MAC exposure, or a routed path off-host except
+through host NAT. This section configures the host side; Step 9
+configures the libvirt networks and guest side.
+
+```
+upstream LAN / internet
+        |
+   <gateway>  (upstream router)
+        |
+   eno1  <host-ip>   ← host management + NAT egress (ONLY physical NIC path)
+   host OS: routing, NAT MASQUERADE, firewall FORWARD policy, DNS
+        |
+   virbr0 192.168.122.1  ← guest gateway (host end of NAT bridge)
+        |
+   tap0/tap1 …  VM NICs (guest MACs exist only east of virbr0)
+```
+
+### 6.1 Inventory current host networking
 
 ```bash
 ip -br link
 ip -br addr
 ip route
+ip neigh show dev <uplink>
+cat /etc/resolv.conf
 ```
 
-Decide uplink role: host management IP lives on the physical NIC
-(or a bond/VLAN). VM NAT uses `virbr0`; bridge mode attaches guests
-to a host bridge bound to that uplink. You can run both (Step 9).
+Record uplink name, host IP/prefix, default gateway, DNS from Step 0.
+Expected before changes: one default route via `<gateway>` on uplink.
 
-Prepare a host bridge only if you plan bridged guests (Step 9B):
+### 6.2 Configure uplink IP, gateway, DNS (persistent)
 
-Ubuntu netplan example (`/etc/netplan/99-gide.yaml`, customize names):
+Ubuntu netplan example (`/etc/netplan/99-gide.yaml`). The host keeps
+its IP directly on the uplink NIC — **no host bridge `br0` is created
+in this design** (a bridge would expose guests; see Step 9):
 
 ```yaml
 network:
@@ -308,27 +345,153 @@ network:
   ethernets:
     eno1:
       dhcp4: false
-  bridges:
-    br0:
-      interfaces: [eno1]
       addresses: [<host-ip>/<prefix>]
       routes:
         - to: default
           via: <gateway>
       nameservers:
-        addresses: [<dns>]
+        addresses: [<dns1>, <dns2>]
 ```
 
-Apply with `sudo netplan apply`, verify `ip -br addr` shows the IP on
-`br0`, not on the bare NIC. RHEL family: immutable connection via
-`nmcli connection add type bridge ...` instead of netplan.
+Apply and verify:
 
-**Customize:** NIC name, bond (`bond0` with `mode: 802.3ad` for LACP —
-switch must match), VLAN subinterfaces (`br0.100`), MTU (`mtu:` on
-bridge/NIC, match switch), static IP vs DHCP reservation.
+```bash
+sudo netplan apply
+ip -br addr show <uplink>
+ip route
+ping -c2 <gateway>
+ping -c2 <dns1>
+```
 
-Confirm: host reachable on uplink/bridge IP; `ip route` default points
-via the intended interface.
+RHEL family: same values via NetworkManager, e.g.
+`nmcli con mod <uplink-conn> ipv4.method manual ipv4.addresses <host-ip>/<prefix> ipv4.gateway <gateway> ipv4.dns "<dns1> <dns2>"`
+then `nmcli con up <uplink-conn>`.
+
+**Customize:** NIC name, static IP vs DHCP reservation (then delete
+`addresses/routes` and set `dhcp4: true` — record the reserved IP),
+multiple DNS, IPv6 (`dhcp6`/`addresses` + `routes` with `to: default`
+v6; keep VM NAT IPv4-only unless Step 9 network defines v6), MTU
+(`mtu:` must match switch path), bond (`bond0` LACP — switch ports
+must match), VLAN on uplink (`eno1.100` subinterface becomes the
+uplink; host IP moves there, everything else unchanged).
+
+### 6.3 Enable host forwarding (guest ↔ uplink via host kernel)
+
+NAT needs forwarding between `virbr*` and uplink:
+
+```bash
+cat /proc/sys/net/ipv4/ip_forward                 # expect 1 after below
+echo 'net.ipv4.ip_forward=1' | sudo tee /etc/sysctl.d/99-gide-forward.conf
+sudo sysctl -p /etc/sysctl.d/99-gide-forward.conf
+```
+
+IPv6 guests (only if Step 9 network is dual-stack):
+`net.ipv6.conf.all.forwarding=1` the same way.
+
+**Customize:** persist via `/etc/sysctl.d/` (above) vs distro network
+service; never set forwarding without the firewall rules in 6.4.
+
+### 6.4 Host firewall + NAT policy (the enforcement point)
+
+libvirt creates NAT MASQUERADE + FORWARD rules when the `default`
+network starts (Step 9). Verify and, if your firewall is strict,
+make the policy explicit. Ubuntu `ufw` example:
+
+```bash
+sudo ufw allow <ssh-port>/tcp                 # host management only
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw route allow in on virbr0 out on <uplink>
+sudo ufw route allow in on <uplink> out on virbr0   # only established/related return is handled by conntrack; keep this only if your policy requires bidirectional route rules — test after Step 9
+sudo ufw enable
+sudo ufw status numbered
+```
+
+RHEL firewalld equivalent: add `virbr0`/`virt` zone policy allowing
+forwarding to the uplink zone, `firewall-cmd --permanent --zone=...`.
+
+Rules that must hold (check, do not assume):
+
+```bash
+sudo iptables -t nat -L POSTROUTING -n   # MASQUERADE for NAT subnet on uplink
+sudo iptables -L FORWARD -n -v
+virsh net-dumpxml default                # <forward mode='nat'/>
+```
+
+Expected policy:
+
+- Guest → uplink: allowed, NATed (source becomes host IP/MAC).
+- Uplink → guest: **denied by default** except established replies
+  and explicit published ports (Step 9, DNAT on host).
+- Guest → host (`virbr0` gateway IP): allowed for DHCP/DNS/gateway
+  services the network defines; host SSH on virbr IP only if you
+  intentionally expose it (default: no).
+- Guest ↔ guest (same NAT bridge): allowed by bridge/forward rules
+  inside host; guest ↔ guest on different virbr networks: denied
+  unless you add explicit host routes (6.5).
+
+**Customize:** firewall tool (ufw/firewalld/nftables), SSH/Cockpit
+ports, whether guests may reach host virbr IP services. If libvirt
+NAT rules conflict with a strict ufw policy, prefer libvirt-managed
+rules + `ufw route allow` lines above over hand-written iptables
+MASQUERADE (which libvirt will duplicate/conflict with).
+
+### 6.5 Host routes for guests (read this before adding any route)
+
+Routes fall into three classes. Only the first two are used here.
+
+1. **Host default route** (`ip route`): via `<gateway>` on uplink.
+   Carries host traffic + all NATed guest egress. One default route.
+2. **Guest-subnet local routes**: libvirt installs
+   `192.168.122.0/24 dev virbr0` when the network starts. Guests
+   reach each other through the bridge; the host reaches guests via
+   that route. Do not add static routes for guest subnets on the
+   uplink or upstream router.
+3. **Forbidden**: any route advertising a guest subnet/IP off-host,
+   any `ip route add ... dev <uplink>` toward guest IPs, any upstream
+   router route pointing guest ranges at the host. Those expose VMs
+   to the network and violate this design.
+
+Inter-network guest communication (VM on `virbr0` ↔ VM on `virbr1`):
+denied by default. To allow deliberately, add a host FORWARD rule
+between the two bridges and a guest-side route via the respective
+virbr gateway — record it in Step 0. Default: keep denied.
+
+Verify routing matrix:
+
+```bash
+ip route get <guest-ip>          # via virbr0 (local), NOT via uplink
+ip route get <gateway>           # via uplink
+ip route get 8.8.8.8             # via uplink (host egress path)
+# from a guest: traceroute first hop = guest gateway = host virbr IP
+```
+
+### 6.6 DNS path for guests
+
+Guests use the libvirt network DNS (host `virbr` IP forwards/authoritative
+per `net-dumpxml`) or a guest-configured resolver reachable through
+the host. Outbound DNS from guests egresses via NAT like any traffic.
+
+**Customize:** guest DNS = `<virbr-gateway>` (default, follows host
+forwarding) vs explicit public/upstream resolver IP in guest
+`resolv.conf`/`systemd-resolved` (still egresses via host NAT; host
+firewall must allow UDP/TCP 53 guest→uplink if you block it).
+Never point guest DNS at a LAN-internal resolver that requires LAN
+reachability — that forces guest-to-LAN paths this design forbids;
+use host forwarder instead.
+
+### 6.7 Verify host-as-gateway before any VM exists
+
+```bash
+virsh net-info default           # after Step 9 defines it; record now if already present
+ip -br addr                      # uplink + virbr0 have the planned IPs
+ip route
+sysctl net.ipv4.ip_forward
+curl -I https://<test-url>       # host egress works
+```
+
+Confirm: host reaches gateway/internet; no bridge `br0` carries a
+host IP for guests; forwarding=1; Step 0 network values match reality.
 
 ---
 
@@ -411,124 +574,191 @@ or `virsh list`.
 
 ---
 
-## 9. VM network connections: NAT, bridge, and others
+## 9. VM networks: NAT only, everything through the host
 
-Every VM NIC attaches to exactly one libvirt network type. Choose per
-VM at install/define time (Step 13). Summary first:
+**Rule:** every VM NIC is `<interface type='network'>` on a libvirt
+NAT network (`default`/`virbr0` or your custom NAT network). No
+`type='bridge'`, no `type='hostdev'` NIC, no routed guest subnet.
+All communication — guest→internet, published inbound services,
+guest↔guest, guest access to host services — traverses the host
+(its virbr gateway, NAT, firewall, proxies). Guest MACs and guest
+IPs never exist on any physical network.
 
-| Mode | libvirt type | Guest MAC on physical LAN? | Use when |
-|---|---|---|---|
-| NAT (default) | `network` = `default` on `virbr0` | **No** — host MASQUERADE | Guest MAC must stay hidden; outbound only (default choice) |
-| Bridged | `bridge` = `br0` (Step 6) | **Yes** | Guest must be a LAN peer with its own IP/MAC |
-| Private/isolated | `network` custom, no NAT forward | No (host-local only) | Guest-to-guest/host segment, no internet |
-| Hostdev/SR-IOV NIC | `hostdev` network VF | **Yes** | Line-rate NIC passthrough; MAC visible (accept tradeoff) |
+| Traffic | Path | Applies |
+|---|---|---|
+| Guest → internet/LAN host | guest → virbr → host NAT (src=host) → uplink | outbound updates, APIs |
+| LAN/internet → published guest service | → host published port → DNAT/reverse-proxy on host → guest | only ports listed in Step 0 |
+| Guest ↔ guest, same NAT network | via virbr bridge (host-local) | same subnet |
+| Guest ↔ guest, different NAT networks | denied unless explicit host FORWARD+routes (6.5) | default deny |
+| Guest → host services | guest → virbr gateway IP (DHCP/DNS; SSH only if opened) | management |
+| Host → guest (admin) | host local route via virbr (6.5), no LAN hop | console/SSH from host |
 
-Host-level prerequisite for NAT and isolated: libvirt `default`
-network (or your custom network) active with autostart.
+### 9.1 Create/verify the NAT network (host side)
 
-### 9A. NAT (recommended default; hides guest MAC)
+Option A — built-in `default` (virbr0, 192.168.122.0/24):
 
 ```bash
 virsh net-info default
-virsh net-start default
+virsh net-dumpxml default       # expect <forward mode='nat'/>, <bridge name='virbr0'>
+virsh net-start default         # if not active
 virsh net-autostart default
-virsh net-dumpxml default
-ip link show virbr0
+ip -br addr show virbr0         # expect 192.168.122.1/24 (or your <ip>)
+ip route | grep virbr0
 ```
 
-Guest NIC (in domain XML / install flags):
+Option B — custom NAT network (separate subnet/bridge per group):
+
+```bash
+virsh net-define .gide-tmp/nat-<group>.xml
+virsh net-autostart nat-<group>
+virsh net-start nat-<group>
+virsh net-dumpxml nat-<group>
+rm .gide-tmp/nat-<group>.xml
+```
+
+Network XML shape (edit inside repo, delete after define):
+
+```xml
+<network>
+  <name>nat-<group></name>
+  <forward mode='nat'/>
+  <bridge name='virbr-<n>' stp='on' delay='0'/>
+  <ip address='<gateway-ip>' netmask='<netmask>'>
+    <dhcp>
+      <range start='<dhcp-start>' end='<dhcp-end>'/>
+      <host mac='<guest-mac>' ip='<reserved-guest-ip>'/>
+    </dhcp>
+  </ip>
+</network>
+```
+
+**Customize:** network name, bridge (`virbr0` default; `virbr1+` per
+group — one bridge per subnet), subnet/gateway/DHCP range (must not
+overlap uplink subnet or other virbr subnets; record in Step 0),
+DHCP host reservations per guest MAC/IP, DNS forwarder
+(`<dns enable='yes'/>` + upstream), MTU (`<mtu size='9000'/>` only
+if host uplinks + guests use jumbo end-to-end inside NAT).
+
+Verify NAT + firewall together (Step 6.4):
+
+```bash
+sudo iptables -t nat -L POSTROUTING -n | grep MASQUERADE
+sudo iptables -L FORWARD -n -v
+sysctl net.ipv4.ip_forward
+```
+
+### 9.2 Guest side: NIC + addressing via host only
+
+Domain NIC (every VM, no exceptions):
 
 ```xml
 <interface type='network'>
-  <source network='default'/>
+  <mac address='<guest-mac>'/>
+  <source network='<nat-network-name>'/>
   <model type='virtio'/>
 </interface>
 ```
 
-How it works: guest frames hit `virbr0` with guest MAC source; host
-NAT rewrites source IP **and** MAC to host values; upstream sees only
-host IP/MAC. Guest IPs (`192.168.122.x` by default) and guest MACs
-never leave the host.
+- `<guest-mac>`: stable locally administered `52:54:00:xx:xx:xx`
+  per VM (safe: never leaves host under NAT). Record per VM.
+- Guest IP: DHCP from the NAT network, or static inside guest
+  within the NAT subnet. Never a LAN-subnet IP.
+- Guest default gateway: `<gateway-ip>` (host virbr IP, e.g. `.1`).
+- Guest DNS: `<gateway-ip>` (host forwarder) by default — see 6.6.
+  Public resolvers only as guest config; traffic still egresses via host NAT.
 
-**Customize:** network name/subnet/bridge (define your own network
-instead of `default`):
-
-```bash
-virsh net-define <my-network.xml>   # bridge name, ip subnet, dhcp range, dns
-virsh net-autostart <my-network>
-virsh net-start <my-network>
-```
-
-Set a stable guest MAC only if the guest/OS or licensing needs it
-(any locally administered `52:54:00:xx:xx:xx` works; safe under NAT).
-Inbound access options: SSH reverse/local forwarding through host,
-`virsh net-update <net> add ip_forward <port> <guest-ip>:<port>`
-(add `--config` to persist), or host reverse proxy terminating TLS.
-
-Verify:
+Check on host after guest starts:
 
 ```bash
-bridge fdb show br virbr0                  # guest MACs here only
-sudo iptables -t nat -L POSTROUTING -n | grep MASQUERADE
-ip neigh show dev <uplink>                 # host MAC only upstream
-sudo tcpdump -i <uplink> -e -nn            # proof with guest traffic running
+virsh domiflist <vm>
+virsh net-dhcp-leases <nat-network>
+bridge fdb show br <virbr>
 ```
 
-Limits: host admin still sees guest MACs on `virbr0`; payload-embedded
-MAC/IP (mDNS/LLMNR/discovery) can leak inside payloads — disable those
-services in guest if that matters.
+### 9.3 Outbound (guest → anywhere)
 
-### 9B. Bridged (guest is a LAN peer)
+Works by NAT (9.1). No guest route changes needed: guest default →
+host virbr gateway → host default route → `<gateway>` (6.5).
 
-Prerequisite: host bridge from Step 6 (`br0` bound to uplink).
-
-Guest NIC:
-
-```xml
-<interface type='bridge'>
-  <source bridge='br0'/>
-  <model type='virtio'/>
-</interface>
-```
-
-Guest gets a LAN IP (DHCP or static) and its **real MAC is visible on
-the physical network**. Do not use when MAC hiding is required.
-
-**Customize:** bridge name, VLAN tag on guest NIC
-(`<vlan><tag id='100'/></vlan>`) when uplink is trunked, guest static
-IP/DHCP reservation by MAC on your DHCP server, MTU matching Step 6.
-
-Verify: guest appears in LAN DHCP leases / switch MAC table with its
-own MAC; `bridge fdb show br br0` lists the tap.
-
-### 9C. Isolated / private (no NAT, no LAN)
-
-Define a network without `<forward>` (or forward type isolated):
+Verify from guest + host proof:
 
 ```bash
-virsh net-define <isolated.xml>   # <network><name>iso</name><bridge name='virbr1'/>…<ip …/></network>
-virsh net-autostart iso
-virsh net-start iso
+# in guest: ip route (default via <gateway-ip>); curl -I https://<test-url>
+# on host during guest traffic:
+sudo tcpdump -i <uplink> -e -nn   # source MAC/IP = host only
+ip neigh show dev <uplink>        # host MAC only; guest MACs absent
 ```
 
-Guest NIC: `<interface type='network'><source network='iso'/></interface>`.
-Guests reach each other and the host (`virbr1` gateway) only.
+### 9.4 Inbound published services (host-mediated only)
 
-**Customize:** subnet, DHCP on/off (static guest IPs), DNS forwarding
-off, `virbr1` bridge name (must not collide).
+Unsolicited inbound to guests is denied. Publish per-service on the
+host — pick one pattern per service, record in Step 0:
 
-### 9D. Hostdev / SR-IOV NIC VF (passthrough NIC)
+**Pattern A — libvirt DNAT port forward (simple TCP/UDP):**
 
-Bind the NIC VF to `vfio-pci` (same sysfs pattern as GPU, Step 12),
-pass as `<hostdev type='pci'>` network device. Guest driver is the
-physical NIC driver. MAC is the VF MAC on the LAN.
+```bash
+virsh net-update <nat-network> add ip_forward <host-port> <guest-ip>:<guest-port> --live
+virsh net-update <nat-network> add ip_forward <host-port> <guest-ip>:<guest-port> --config
+# open the host port in host firewall (6.4) scoped as needed
+```
 
-**Customize:** VF MAC (`<mac>` in hostdev moves it), link speed/queue
-count on VF (`ip link set dev <vf> vf <n> mac ...` host-side).
+Host now listens on `<host-port>`; upstream connects to host IP:port,
+host DNATs to guest. Guest MAC/IP still never appear upstream.
 
-Confirm for chosen mode: `virsh domiflist <vm>` shows the intended
-type/source, traffic flows, and (NAT only) upsteam capture shows
-host MAC only.
+**Pattern B — SSH through host (admin/access, no new listener):**
+
+```bash
+ssh -L <local-port>:<guest-ip>:<guest-port> <user>@<host-ip>
+ssh -J <user>@<host-ip> <guest-user>@<guest-ip>   # guest IP reachable only via host jump
+```
+
+**Pattern C — Host reverse proxy (HTTP/HTTPS services, preferred):**
+
+Host nginx/haproxy/Caddy terminates TLS on host IP:443 (host cert),
+proxies to `<guest-ip>:<guest-port>` over virbr. Customize: upstream
+name/IP (use guest NAT IP), timeouts, headers. Guest sees host
+proxy as client; LAN sees only host.
+
+**Forbidden patterns:** bridged NIC, routed guest subnet, SR-IOV
+NIC VF, VLAN to guest, upstream router port/NAT directly to guest IP
+(guest IP is unroutable off-host by design).
+
+Verify each published service end-to-end from LAN side:
+connect to host IP:port → correct guest service responds;
+`tcpdump` on uplink shows host MAC/IP only.
+
+### 9.5 Guest↔guest and guest↔host rules
+
+- Same NAT network: guests talk via bridge; host reaches guests via
+  virbr route. Customize: static reservations so IPs stay predictable.
+- Different NAT networks: denied. To allow: host FORWARD rule between
+  virbr bridges (6.5) + guest routes via each virbr gateway. Record
+  and test; default keep denied.
+- Guest→host: only services bound on virbr gateway IP (DHCP/DNS by
+  libvirt; SSH/Cockpit on virbr IP only if you intentionally bind
+  them there — default host SSH binds uplink/all, firewall scopes it).
+  Customize host service listen addresses (`sshd_config ListenAddress`,
+  nginx `listen`) so admin services are not accidentally LAN-published
+  to guests beyond intent.
+
+### 9.6 What remains visible / limits
+
+- Upstream sees: host MAC, host IP, host ports (published), traffic
+  volume/timing. Never guest MAC/IP/hostname at L2/L3.
+- Host admin sees everything on virbr (`bridge fdb`, dumps): hiding
+  is from the network, not from host root.
+- Payload-embedded MAC/IP (mDNS/LLMNR/discovery, some protocols)
+  can leak inside payloads over NAT — disable in guest if required.
+  NAT forwards payloads; it does not rewrite application data.
+
+Forbidden NIC check (must return empty for every VM):
+
+```bash
+for d in $(virsh list --name --state-running); do
+  virsh dumpxml "$d" | grep -A2 "<interface" | grep -E "type='(bridge|hostdev)'" && echo "VIOLATION: $d"
+done
+virsh dumpxml <vm> | grep -E "type='(bridge|hostdev)'"   # NICs only — GPU hostdev (Step 12) is expected, network hostdev is not
+```
 
 ---
 
@@ -537,7 +767,7 @@ host MAC only.
 Build one clean VM, install OS + base tools, generalize, clone from it.
 
 1. Create/install a base VM with **no GPU passthrough**, NAT network
-   (Step 9A) so updates work. Install OS, security updates, SSH key,
+   (Step 9) so updates work through host NAT. Install OS, security updates, SSH key,
    `cloud-init` if your guests use it, guest agents (`qemu-guest-agent`).
 2. Customize the guest: hostname placeholder, remove SSH host keys
    and machine-id if cloning many guests (`rm /etc/ssh/ssh_host_*`,
@@ -700,8 +930,8 @@ Why `managed="no"`: libvirt managed mode swaps the whole PF driver
 and fights the host driver owning MIG. You own every binding.
 
 **Customize:** vCPU/RAM (`virsh setvcpus/setmaxmem` or XML edit,
-Step 14), disk size (Step 10 clone size), NIC mode per VM (Step 9),
-guest MAC (stable `52:54:00:…` under NAT; any MAC on bridge),
+Step 13), disk size (Step 10 clone size), NAT network + guest MAC/IP per VM (Step 9),
+guest MAC (stable `52:54:00:…`, host-local under NAT, Step 9),
 autostart on/off, UEFI vs BIOS (`<os><type machine="q35">` + OVMF
 firmware paths from Step 4 distro), graphics (VNC/SPICE/none).
 
@@ -736,7 +966,7 @@ Common changes:
 | RAM | `virsh setmaxmem --config <vm> <MiB>` + `setmem`; hugepages need host reserve (Step 8) |
 | Disk grow | `qemu-img resize <disk> <new>G`, then grow guest partition/filesystem (`growpart`/`resize2fs`/`xfs_growfs` in guest) |
 | Add disk | `virsh attach-disk <vm> <img> <dev> --persistent` (shut guest for bus change) |
-| Change NIC mode/MAC | detach-interface + attach-interface (Step 9 XML forms), or XML edit + define |
+| Change NIC network/MAC/IP | detach/attach NAT interface (Step 9.2) or XML edit + define; reservation via DHCP host entry (9.1) |
 | Attach/detach GPU | Step 12 attach; detach: save XML, remove `<hostdev>` block, define, then rebind device per Step 11 |
 | Autostart | `virsh autostart <vm>` / `virsh autostart --disable <vm>` |
 | Rename | `virsh shutdown`; edit `<name>` + disk path if renaming disk; define new, undefine old |
@@ -763,7 +993,7 @@ MIG layout does not persist across reboot. After host reboot, in order:
 2. MIG-off GPUs: rebind PF to `vfio-pci` (Step 11A).
 3. MIG-on GPUs: enable MIG, recreate instances, rediscover VFs,
    rebind VFs (Step 11B). VF BDFs may change — update Step 0 table.
-4. Start NAT/bridge networks; then start VMs (or let autostart run
+4. Start NAT networks (autostart in Step 9); then start VMs (or let autostart run
    only after bindings above).
 
 If a VM autostarted before binding, shut it down, bind, start again.
@@ -790,10 +1020,11 @@ nvidia-smi
 - [ ] `nvidia-smi` lists all GPUs; VFIO modules load.
 - [ ] MIG-off: `Disabled` + PF on `vfio-pci`. MIG-on: `Enabled` +
       instances via `-C` + each VF on `vfio-pci`.
-- [ ] Networks: NAT active/autostart; bridge/isolated as planned.
+- [ ] Networks: NAT active/autostart; ip_forward=1, MASQUERADE present (6.3–6.4).
+- [ ] No VM has bridge/hostdev NIC or LAN IP; guest default via virbr gateway.
 - [ ] Template clones distinct keys/hostnames; NAT works pre-GPU.
 - [ ] Each VM: one GPU source, `managed="no"`, guest `nvidia-smi` correct.
-- [ ] NAT VMs: uplink shows host MAC only; bridge guests show own MAC.
+- [ ] Uplink shows host MAC/IP only; guest MACs only on virbr; published ports via host DNAT/proxy (9.4).
 - [ ] Remote `virsh` over SSH works; changes (Step 13) tested once.
 
 ## 17. Troubleshooting
@@ -807,7 +1038,9 @@ nvidia-smi
 | No VF in `virtfn*` | MIG enabled? instances exist? `nvidia-smi -L` (11B) |
 | VM no GPU | `dumpxml` source BDF, binding, `managed="no"` (12) |
 | Guest driver fails | VFIO vs vGPU driver type/branch mismatch (12) |
-| Guest MAC on LAN unexpectedly | NIC is bridge/hostdev, not NAT `default` (9) |
+| Guest MAC/IP seen on LAN | bridge/hostdev NIC or routed guest subnet — remove, NAT-only (6.5, 9) |
+| Guest cannot reach internet | ip_forward (6.3), MASQUERADE/FORWARD (6.4), guest gateway/DNS (9.2) |
+| Published port dead | DNAT/proxy + host firewall (9.4); guest binds NAT IP |
 | Broken after reboot | Repeat Step 14 in order |
 | Remote virsh fails | `libvirt` group, SSH key, socket URI (7) |
 
