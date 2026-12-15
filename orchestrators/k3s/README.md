@@ -1,9 +1,11 @@
-# K3s manual setup
+# K3s manual setup — single server
 
-Text-only, step-by-step guide: OS prep, GPU drivers (pinned server/open),
-container toolkit, MIG, K3s install, GPU Operator, workloads, day-2 ops.
+Text-only guide: bare-metal single host runs all K3s components
+(control plane + worker, bundled containerd/CNI/DNS/ingress/storage),
+pinned server/open GPU drivers, MIG, GPU Operator, workloads.
+Bare-metal single host only.
 
 Start: [Manual setup guide](docs/manual-setup.md)
 
-Runs on bare-metal GPU hosts or inside KVM guests (complete the
-[KVM guide](../../hypervisors/kvm/docs/manual-setup.md) first for guests).
+For multi-node vanilla clusters use the
+[Kubernetes guide](../k8s/docs/manual-setup.md).
