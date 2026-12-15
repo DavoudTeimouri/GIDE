@@ -129,8 +129,30 @@ lsmod | grep nouveau || echo "nouveau not loaded"
 dpkg -l | grep -E "nvidia|fabricmanager" || echo "no nvidia packages yet"
 ```
 
+**Official NVIDIA repositories (use these — pin branch/version, verify signatures):**
+
+| Component | Official source |
+|---|---|
+| Server driver + open modules | NVIDIA datacenter driver repo for your distro (`developer.download.nvidia.com/compute/cuda/repos/<distro>/x86_64/` CUDA repo family) **or** distro vendor packages pinned to `<branch>`; follow NVIDIA datacenter-driver install docs for repo registration + GPG key |
+| Container toolkit | `https://nvidia.github.io/libnvidia-container/<distro>/nvidia-container-toolkit.list` + key `https://nvidia.github.io/libnvidia-container/gpgkey` |
+| GPU Operator (Helm) | `helm repo add nvidia https://helm.ngn.nvidia.com/nvidia` |
+| vGPU guest driver (KVM guests only) | NVIDIA AI Enterprise portal (licensed download) |
+
+Register the driver repo signed, per NVIDIA docs for your distro, e.g. Ubuntu pattern (adapt distro/version; keys rotate — take current values from NVIDIA docs page, never copy old keys):
+
+```bash
+# NVIDIA CUDA/driver repo (official): replace <distro> (ubuntu2404/ubuntu2204/debian12/…) per NVIDIA docs
+curl -fsSL https://developer.download.nvidia.com/compute/cuda/repos/<distro>/x86_64/cuda-keyring_1.1-1_all.deb -o /workspace/orchestrators/k3s/tmp/cuda-keyring.deb
+sudo dpkg -i /workspace/orchestrators/k3s/tmp/cuda-keyring.deb
+sudo apt update
+# then install pinned same-branch packages below; verify: apt-cache policy nvidia-driver-<branch>
+```
+
+RHEL family: NVIDIA repo via `dnf config-manager --add-repo` with the official `.repo` URL from NVIDIA docs + `rpm --import` of NVIDIA GPG key, then same pinned packages (`dnf install nvidia-driver-<branch> …` per-repo names). Record repo name + branch in Step 0. **Never** add third-party driver repos (RPMFusion/PPA auto picks) for Job A/B server installs.
+
 Blacklist `nouveau`, purge wrong/mixed sets if present, then pinned
-install (Ubuntu/Debian names; RHEL per repo — no auto-install):
+install from the official repo above (Ubuntu/Debian names; RHEL dnf
+equivalents — no auto-install, no third-party repos):
 
 ```bash
 sudo tee /etc/modprobe.d/blacklist-nouveau.conf >/dev/null <<'EOF'
@@ -140,7 +162,7 @@ EOF
 sudo update-initramfs -u
 sudo apt update
 sudo apt install -y linux-headers-$(uname -r) build-essential dkms
-sudo apt install -y nvidia-driver-<branch> nvidia-open-kernel-modules-<branch>
+sudo apt install -y nvidia-driver-<branch> nvidia-open-kernel-modules-<branch>   # official NVIDIA repo, pinned branch
 sudo apt install -y nvidia-fabricmanager-<branch>   # fabric GPUs
 sudo apt install -y nvidia-persistenced
 sudo systemctl enable nvidia-persistenced nvidia-fabricmanager 2>/dev/null || true
@@ -229,7 +251,7 @@ curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=<pinned-version> sh -s - serv
   --tls-san <node-ip-or-dns> \
   --node-name <hostname>
 sudo k3s kubectl get nodes
-sudo cat /var/lib/rancher/k3s/server/node-token   # store outside repo NOW
+sudo cat /var/lib/rancher/k3s/server/node-token   # copy NOW to /workspace/orchestrators/k3s/configs/ (chmod 600), never commit
 ```
 
 This one command installs: API server, scheduler, controller,
@@ -261,7 +283,10 @@ sudo k3s kubectl get nodes,pods -A
 ### 6.3 Access
 
 ```bash
-cp /etc/rancher/k3s/k3s.yaml ~/.kube/config   # local admin kubeconfig
+mkdir -p /workspace/orchestrators/k3s/configs/kubeconfig
+cp /etc/rancher/k3s/k3s.yaml /workspace/orchestrators/k3s/configs/kubeconfig/k3s.yaml
+chmod 600 /workspace/orchestrators/k3s/configs/kubeconfig/k3s.yaml
+export KUBECONFIG=/workspace/orchestrators/k3s/configs/kubeconfig/k3s.yaml
 kubectl get nodes
 systemctl status k3s
 journalctl -u k3s -f
@@ -291,12 +316,7 @@ helm repo update
 helm install gpu-operator nvidia/gpu-operator \
   --namespace gpu-operator --create-namespace \
   --version <chart-version> \
-  --set driver.enabled=false \
-  --set toolkit.enabled=true \
-  --set devicePlugin.enabled=true \
-  --set dcgm.enabled=true \
-  --set migManager.enabled=true \
-  --set mig.strategy=single
+  -f /workspace/orchestrators/k3s/helm-values/gpu-operator.yaml
 kubectl get pods -n gpu-operator -w
 kubectl describe node <hostname> | grep -i nvidia
 ```
@@ -375,9 +395,9 @@ spec:
 ```
 
 ```bash
-kubectl apply -f .gide-tmp/gpu-test.yaml   # inside repo, delete after
+kubectl apply -f /workspace/orchestrators/k3s/manifests/gpu-test.yaml
 kubectl logs gpu-test
-kubectl delete pod gpu-test && rm -rf .gide-tmp
+kubectl delete pod gpu-test
 ```
 
 Then your real workload. MIG pod shows only its MIG device.
@@ -470,9 +490,11 @@ spec:
 ```
 
 ```bash
-kubectl apply -f .gide-tmp/gpu-quota-<team-a>.yaml
+cp /workspace/orchestrators/k3s/manifests/gpu-quota.example.yaml /workspace/orchestrators/k3s/tmp/gpu-quota-<team-a>.yaml
+# edit namespace + numbers in tmp copy, then:
+kubectl apply -f /workspace/orchestrators/k3s/tmp/gpu-quota-<team-a>.yaml
 kubectl describe quota -n <team-a>
-rm .gide-tmp/gpu-quota-<team-a>.yaml
+rm /workspace/orchestrators/k3s/tmp/gpu-quota-<team-a>.yaml
 ```
 
 Rules:

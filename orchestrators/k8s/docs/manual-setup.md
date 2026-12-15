@@ -122,9 +122,29 @@ Confirm: forwarding=1, modules loaded.
 
 ## 3. GPU drivers on GPU workers — pinned server/open
 
-Same pinned model as K3s guide Step 3 (host-only install, no
-auto-install, open modules, Fabric Manager, hold). Run only on GPU
-workers; control-plane-only nodes need no NVIDIA driver.
+**Official NVIDIA repositories (use these — pin branch/version, verify signatures):**
+
+| Component | Official source |
+|---|---|
+| Server driver + open modules | NVIDIA datacenter/CUDA repo for your distro (`developer.download.nvidia.com/compute/cuda/repos/<distro>/x86_64/`), repo registration + GPG key per NVIDIA datacenter-driver docs; distro vendor packages pinned to `<branch>` acceptable, third-party auto repos not |
+| Container toolkit | `https://nvidia.github.io/libnvidia-container/<distro>/nvidia-container-toolkit.list` + key `https://nvidia.github.io/libnvidia-container/gpgkey` |
+| GPU Operator (Helm) | `helm repo add nvidia https://helm.ngn.nvidia.com/nvidia` |
+| Fabric Manager / persistenced | Same `<branch>` from the NVIDIA driver repo above |
+
+Register signed repo first (Ubuntu pattern; take current distro/key values from NVIDIA docs, store downloads under workspace tmp):
+
+```bash
+curl -fsSL https://developer.download.nvidia.com/compute/cuda/repos/<distro>/x86_64/cuda-keyring_1.1-1_all.deb -o /workspace/orchestrators/k8s/tmp/cuda-keyring.deb
+sudo dpkg -i /workspace/orchestrators/k8s/tmp/cuda-keyring.deb
+sudo apt update
+apt-cache policy nvidia-driver-<branch>
+```
+
+RHEL family: official `.repo` + NVIDIA GPG key per NVIDIA docs (`dnf config-manager`), then same pinned packages. Record repo + branch in Step 0.
+
+Pinned model (host-only, no auto-install, open modules, Fabric
+Manager, hold). Run only on GPU workers; control-plane-only nodes
+need no NVIDIA driver.
 
 ```bash
 uname -r
@@ -138,7 +158,7 @@ EOF
 sudo update-initramfs -u
 sudo apt update
 sudo apt install -y linux-headers-$(uname -r) build-essential dkms
-sudo apt install -y nvidia-driver-<branch> nvidia-open-kernel-modules-<branch>
+sudo apt install -y nvidia-driver-<branch> nvidia-open-kernel-modules-<branch>   # official NVIDIA repo, pinned
 sudo apt install -y nvidia-fabricmanager-<branch>   # fabric GPUs
 sudo apt install -y nvidia-persistenced
 apt-mark hold nvidia-driver-<branch> nvidia-open-kernel-modules-<branch> nvidia-fabricmanager-<branch>
@@ -228,8 +248,11 @@ sudo kubeadm init \
   --service-cidr <service-cidr> \
   --apiserver-advertise-address <this-control-plane-ip> \
   --control-plane-endpoint <api-endpoint>   # required for HA; harmless single-node
-mkdir -p ~/.kube && sudo cp /etc/kubernetes/admin.conf ~/.kube/config
-sudo chown "$(id -u):$(id -g)" ~/.kube/config
+mkdir -p /workspace/orchestrators/k8s/configs/kubeconfig
+sudo cp /etc/kubernetes/admin.conf /workspace/orchestrators/k8s/configs/kubeconfig/admin.conf
+sudo chown "$(id -u):$(id -g)" /workspace/orchestrators/k8s/configs/kubeconfig/admin.conf
+chmod 600 /workspace/orchestrators/k8s/configs/kubeconfig/admin.conf
+export KUBECONFIG=/workspace/orchestrators/k8s/configs/kubeconfig/admin.conf
 kubectl get nodes
 ```
 
@@ -311,12 +334,7 @@ helm repo add nvidia https://helm.ngn.nvidia.com/nvidia && helm repo update
 helm install gpu-operator nvidia/gpu-operator \
   --namespace gpu-operator --create-namespace \
   --version <chart-version> \
-  --set driver.enabled=false \
-  --set toolkit.enabled=true \
-  --set devicePlugin.enabled=true \
-  --set dcgm.enabled=true \
-  --set migManager.enabled=true \
-  --set mig.strategy=single
+  -f /workspace/orchestrators/k8s/helm-values/gpu-operator.yaml
 kubectl get pods -n gpu-operator -w
 kubectl describe node <gpu-worker> | grep -i nvidia
 ```
@@ -406,9 +424,8 @@ spec:
 ```
 
 ```bash
-kubectl apply -f .gide-tmp/gpu-test.yaml
+kubectl apply -f /workspace/orchestrators/k8s/manifests/gpu-test.yaml
 kubectl logs gpu-test && kubectl delete pod gpu-test
-rm -rf .gide-tmp
 ```
 
 Real workload next, with tolerations/labels from Step 7.
@@ -507,9 +524,10 @@ spec:
 ```
 
 ```bash
-kubectl apply -f .gide-tmp/gpu-quota-<team-a>.yaml
+cp /workspace/orchestrators/k8s/manifests/gpu-quota.example.yaml /workspace/orchestrators/k8s/tmp/gpu-quota-<team-a>.yaml
+kubectl apply -f /workspace/orchestrators/k8s/tmp/gpu-quota-<team-a>.yaml
 kubectl describe quota -n <team-a>
-rm .gide-tmp/gpu-quota-<team-a>.yaml
+rm /workspace/orchestrators/k8s/tmp/gpu-quota-<team-a>.yaml
 ```
 
 Rules:
