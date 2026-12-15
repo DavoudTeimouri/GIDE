@@ -1,14 +1,9 @@
 # KVM manual setup
 
-Ubuntu + KVM/libvirt + supported NVIDIA GPUs, configured step by step
-without Ansible playbooks or automation scripts.
+Text-only, step-by-step guide from OS preparation to VM changes.
 
-Start here:
+Start: [Manual setup guide](docs/manual-setup.md)
 
-- [Manual setup guide](docs/manual-setup.md)
-- [MIG VM example](examples/vm-mig-small.xml)
-- [Whole-GPU VFIO VM example](examples/vm-full-gpu.xml)
-
-Follow the guide in order. Confirm every expected result before moving
-to the next step. Automation comes only after the manual steps are
-confirmed.
+Covers operating system preparation, tools, storage, local/remote
+management, advanced tuning, NAT/bridge/isolated networks, templates,
+GPU/MIG preparation, VM GPU assignment, and VM changes.

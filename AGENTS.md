@@ -1,17 +1,12 @@
 # GIDE: GPU Infrastructure Deployment Engine
 
-Current phase: manual step-by-step guides only.
+Phase: text-only step-by-step manual guides. No scripts, no Ansible.
 
 ## Layout
 
-- `hypervisors/kvm/docs/manual-setup.md` — sequential manual setup.
-- `hypervisors/kvm/examples/` — reference domain XML.
-- Root and KVM READMEs link to the manual guide.
+- `hypervisors/kvm/docs/manual-setup.md` — full manual guide.
+- Root/KVM READMEs link to it.
 
-Rules:
-
-- Do not add Ansible playbooks or automation scripts until the manual
-  steps are confirmed.
-- Use `supported GPU`, never a GPU model.
-- Keep temp files inside repo (`.gide-tmp/`), remove after use.
-- Never commit local `config.yaml`.
+Rules: supported GPU (never a model), placeholders only, temp files
+inside repo (`.gide-tmp/`) removed after use, all steps customizable.
+Automation only after manual steps confirmed.
