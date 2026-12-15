@@ -1,0 +1,160 @@
+# GIDE example inventory - copy to config.yaml and edit on target host.
+# BDFs below are placeholders (0000:<bus>:00.<fn>). Replace with real values
+# from `nvidia-smi --query-gpu=index,pci.bus_id,name --format=csv` and
+# `lspci -Dnn | grep -i nvidia` on the target host. MIG profile placement is
+# validated live by nvidia-smi; GIDE never guesses profile IDs.
+
+host:
+  name: gpuhost01
+  uplink: eno1
+
+network:
+  mode: nat
+  name: default
+  bridge: virbr0
+  subnet: 192.168.122.0/24
+  gateway: 192.168.122.1
+
+# Per-GPU MIG policy. mig: true  -> host nvidia driver keeps PF, MIG on,
+#                                    instances exposed as SR-IOV VFs (vGPU).
+# mig: false -> MIG off, whole PF bound to vfio-pci (full-GPU passthrough).
+gpus:
+  - index: 0
+    mig: true
+    mode: mig-vgpu
+    bdf: "0000:18:00.0"
+    instances:
+      - profile: 1g.18gb
+        count: 7
+  - index: 1
+    mig: true
+    mode: mig-vgpu
+    bdf: "0000:3b:00.0"
+    instances:
+      - profile: 2g.35gb
+        count: 1
+      - profile: 1g.18gb
+        count: 1
+  - index: 2
+    mig: true
+    mode: mig-vgpu
+    bdf: "0000:5e:00.0"
+    instances:
+      - profile: 3g.71gb
+        count: 1
+  - index: 3
+    mig: true
+    mode: mig-vgpu
+    bdf: "0000:86:00.0"
+    instances:
+      - profile: 7g.141gb
+        count: 1
+  - index: 4
+    mig: false
+    mode: vfio-full
+    bdf: "0000:a9:00.0"
+    instances: []
+  - index: 5
+    mig: false
+    mode: vfio-full
+    bdf: "0000:c7:00.0"
+    instances: []
+  - index: 6
+    mig: false
+    mode: vfio-full
+    bdf: "0000:da:00.0"
+    instances: []
+  - index: 7
+    mig: false
+    mode: vfio-full
+    bdf: "0000:f1:00.0"
+    instances: []
+
+# mac: "" -> GIDE derives stable locally administered MAC from VM name.
+# vf_bdf: explicit SR-IOV VF for mig-vgpu VMs. Empty -> auto-discovered from
+# <gpu bdf>/virtfn* in instance creation order (verify inside guest).
+vms:
+  - name: vm-small-00
+    cpus: 8
+    memory_mb: 32768
+    disk: /var/lib/libvirt/images/vm-small-00.qcow2
+    disk_gb: 100
+    gpu_index: 0
+    gpu_type: mig-vgpu
+    mig_profile: 1g.18gb
+    mig_slot: 0
+    vf_bdf: "0000:18:00.1"
+    mac: ""
+    autostart: true
+  - name: vm-small-01
+    cpus: 8
+    memory_mb: 32768
+    disk: /var/lib/libvirt/images/vm-small-01.qcow2
+    disk_gb: 100
+    gpu_index: 0
+    gpu_type: mig-vgpu
+    mig_profile: 1g.18gb
+    mig_slot: 1
+    vf_bdf: "0000:18:00.2"
+    mac: "52:54:00:11:22:01"
+    autostart: true
+  - name: vm-medium-00
+    cpus: 16
+    memory_mb: 65536
+    disk: /var/lib/libvirt/images/vm-medium-00.qcow2
+    disk_gb: 200
+    gpu_index: 1
+    gpu_type: mig-vgpu
+    mig_profile: 2g.35gb
+    mig_slot: 0
+    vf_bdf: "0000:3b:00.1"
+    mac: ""
+    autostart: true
+  - name: vm-large-00
+    cpus: 32
+    memory_mb: 131072
+    disk: /var/lib/libvirt/images/vm-large-00.qcow2
+    disk_gb: 400
+    gpu_index: 2
+    gpu_type: mig-vgpu
+    mig_profile: 3g.71gb
+    mig_slot: 0
+    vf_bdf: "0000:5e:00.1"
+    mac: ""
+    autostart: true
+  - name: vm-full-00
+    cpus: 32
+    memory_mb: 131072
+    disk: /var/lib/libvirt/images/vm-full-00.qcow2
+    disk_gb: 500
+    gpu_index: 3
+    gpu_type: mig-vgpu
+    mig_profile: 7g.141gb
+    mig_slot: 0
+    vf_bdf: "0000:86:00.1"
+    mac: ""
+    autostart: true
+  - name: vm-vfio-00
+    cpus: 32
+    memory_mb: 131072
+    disk: /var/lib/libvirt/images/vm-vfio-00.qcow2
+    disk_gb: 500
+    gpu_index: 4
+    gpu_type: vfio-full
+    mig_profile: ""
+    mig_slot: 0
+    vf_bdf: ""
+    mac: ""
+    autostart: true
+  - name: vm-vfio-01
+    cpus: 32
+    memory_mb: 131072
+    disk: /var/lib/libvirt/images/vm-vfio-01.qcow2
+    disk_gb: 500
+    gpu_index: 5
+    gpu_type: vfio-full
+    mig_profile: ""
+    mig_slot: 0
+    vf_bdf: ""
+    mac: ""
+    autostart: true

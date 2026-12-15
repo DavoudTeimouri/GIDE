@@ -1,0 +1,80 @@
+# KVM host prerequisites only. MIG/VFIO/NAT logic lives in gide.py + lib/.
+# Target: Ubuntu 24.04 LTS, x86_64, IOMMU-capable BIOS.
+---
+- hosts: all
+  become: true
+  tasks:
+    - name: Install KVM/libvirt stack
+      ansible.builtin.apt:
+        name:
+          - qemu-kvm
+          - libvirt-daemon-system
+          - libvirt-clients
+          - bridge-utils
+          - virtinst
+          - ovmf
+          - cpu-checker
+          - linux-tools-common
+          - linux-tools-generic
+          - dmidecode
+          - pciutils
+          - kmod
+        state: present
+        update_cache: true
+      tags: [kvm]
+
+    - name: Ensure libvirt group has current user
+      ansible.builtin.user:
+        name: "{{ ansible_user_id }}"
+        groups: libvirt,kvm
+        append: true
+      tags: [kvm]
+
+    - name: Enable libvirtd
+      ansible.builtin.service:
+        name: libvirtd
+        state: started
+        enabled: true
+      tags: [kvm]
+
+    - name: Kernel IOMMU parameters (Intel)
+      ansible.builtin.lineinfile:
+        path: /etc/default/grub
+        regexp: '^GRUB_CMDLINE_LINUX_DEFAULT='
+        line: 'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash intel_iommu=on iommu=pt"'
+        backup: true
+      when: ansible_facts['processor'][0] | default('') is search('GenuineIntel')
+      notify: update grub
+      tags: [iommu]
+
+    - name: Kernel IOMMU parameters (AMD)
+      ansible.builtin.lineinfile:
+        path: /etc/default/grub
+        regexp: '^GRUB_CMDLINE_LINUX_DEFAULT='
+        line: 'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash amd_iommu=on iommu=pt"'
+        backup: true
+      when: ansible_facts['processor'][0] | default('') is search('AuthenticAMD')
+      notify: update grub
+      tags: [iommu]
+
+    - name: Load VFIO modules at boot
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/vfio.conf
+        content: |
+          vfio
+          vfio_iommu_type1
+          vfio_pci
+        mode: "0644"
+      tags: [vfio]
+
+    - name: Default NAT network active and autostart (idempotent)
+      ansible.builtin.shell: |
+        virsh net-info default | grep -q 'Active:.*yes' || virsh net-start default
+        virsh net-autostart default
+      changed_when: false
+      tags: [network]
+
+  handlers:
+    - name: update grub
+      ansible.builtin.command: update-grub
+      changed_when: true
