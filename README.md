@@ -4,32 +4,23 @@ Provision GPU-accelerated virtual machines across hypervisors, with
 per-GPU MIG control and NAT networking that keeps guest MAC addresses
 inside the host.
 
+## Current state
+
+Manual setup guides only. Ansible playbooks and bash automation are
+intentionally not included yet. They will be added after the manual
+steps are confirmed on a target host.
+
 ## Hypervisors
 
-- [KVM / libvirt](hypervisors/kvm/) — implemented. Guides:
-  [MIG VMs](hypervisors/kvm/docs/mig-vm.md) ·
-  [full-GPU VFIO](hypervisors/kvm/docs/full-vfio-vm.md) ·
-  [NAT MAC hiding](hypervisors/kvm/docs/nat-mac-hiding.md) ·
-  [Ubuntu host](hypervisors/kvm/docs/ubuntu-host.md)
+- [KVM / libvirt](hypervisors/kvm/) — manual guide:
+  [KVM manual setup](hypervisors/kvm/docs/manual-setup.md)
 
 ## Layout
 
-```
-hypervisors/kvm/   Ansible playbooks + bash scripts + guides (see its README)
-scripts/kvm.sh     entrypoint
-```
-
-Ansible prepares hosts, bash scripts drive the hypervisor. Add a new
-hypervisor under `hypervisors/<name>/` with its own playbooks and scripts.
-
-## Quick start (KVM)
-
-```bash
-cp hypervisors/kvm/config.example.yaml config.yaml   # edit BDFs, never commit
-ansible-playbook -i <host>, hypervisors/kvm/ansible/site.yml
-ansible-playbook -i <host>, hypervisors/kvm/ansible/deploy.yml -e config=config.yaml
-./scripts/kvm.sh check
+```text
+hypervisors/kvm/
+  docs/manual-setup.md
+  examples/
 ```
 
-Requirements: Ubuntu host, IOMMU enabled, a supported NVIDIA GPU with
-MIG support, Ansible + bash on the deploy host.
+Add a new hypervisor manual under `hypervisors/<name>/docs/`.
