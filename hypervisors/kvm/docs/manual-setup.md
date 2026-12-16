@@ -236,8 +236,8 @@ different driver jobs; do not confuse them:
 
 | # | Driver job | Installs where? | Required when | Type |
 |---|---|---|---|---|
-| A | Host PF driver (`nvidia`) | **Host only** | Any MIG-on GPU (host owns MIG + VFs), host CUDA/DCGM use | Server driver, **open kernel modules** (`nvidia-open`); vGPU host component only for plan-A MIG VMs (see note) |
-| B | Whole-GPU guest driver | **Guest only** (per VM) | PF passed whole via VFIO (MIG-off GPUs, or MIG-inside-guest) | Server driver, open kernel modules where supported; otherwise server per support matrix |
+| A | Host PF driver (`nvidia`) | **Host only** | Any MIG-on GPU (host owns MIG + VFs), host CUDA/DCGM use | Server driver, open meta-package (`nvidia-driver-<branch>-open`); vGPU host component only for plan-A MIG VMs (see note) |
+| B | Whole-GPU guest driver | **Guest only** (per VM) | PF passed whole via VFIO (MIG-off GPUs, or MIG-inside-guest) | Server driver, open meta-package (`nvidia-driver-<branch>-open`) where supported; otherwise server per support matrix |
 | C | vGPU guest driver + license client | **Guest only** (per MIG VM) | MIG VF (SR-IOV VF) passed to VM | NVIDIA AI Enterprise vGPU guest driver |
 | D | CUDA toolkit / container toolkit | Where CUDA runs (guest, or host if host compute) | GPU workloads/containers | Version ≤ driver CUDA support |
 
@@ -255,7 +255,7 @@ Placement rules (memorize):
   (Step 12 order), except the vGPU license client config which can
   be pre-baked into templates (Step 10 note).
 - **One host branch governs all vGPU guests.** vGPU guest driver must
-  match the host driver branch (Step 11B). Whole-GPU guests (B) may
+  match the host driver branch (branch rule 4 below). Whole-GPU guests (B) may
   run a different supported branch, but keeping one branch everywhere
   simplifies updates — customize only with a recorded reason.
 - **Open kernel modules are the server default** for Jobs A/B where
@@ -307,7 +307,7 @@ Package set (all must match the same branch `<branch>`):
 
 | Package (Ubuntu/Debian names) | Purpose | Required? |
 |---|---|---|
-| `nvidia-driver-<branch>` + `nvidia-open-kernel-modules-<branch>` (open flavor) | Kernel modules + user-space (`nvidia-smi`, NVML) | **Yes** (Job A) |
+| `nvidia-driver-<branch>-open` (open driver meta-package) | Open kernel modules + user-space (`nvidia-smi`, NVML) | **Yes** (Job A) |
 | `linux-headers-$(uname -r)`, `build-essential`, `dkms` | Build kernel modules for current/future kernels | **Yes** |
 | `nvidia-fabricmanager-<branch>` | NVLink/NVSwitch fabric init on fabric GPUs | **Yes when fabric-connected** |
 | `nvidia-persistenced` | Keeps driver initialized on host | Recommended |
@@ -343,12 +343,14 @@ sudo update-initramfs -u   # Ubuntu/Debian; RHEL family: sudo dracut --force
 ```
 
 Dependencies first, then pinned driver (Ubuntu/Debian; substitute
-your `<branch>` everywhere — never bare unversioned driver names):
+your `<branch>` everywhere — never bare unversioned driver names.
+Use `-open` meta-package; do NOT mix `nvidia-driver-<branch>` (proprietary)
+with `nvidia-open-kernel-modules-<branch>` — they conflict):
 
 ```bash
 sudo apt update
 sudo apt install -y linux-headers-$(uname -r) build-essential dkms
-sudo apt install -y nvidia-driver-<branch> nvidia-open-kernel-modules-<branch>
+sudo apt install -y nvidia-driver-<branch>-open
 sudo apt install -y nvidia-fabricmanager-<branch>
 sudo apt install -y nvidia-persistenced
 sudo systemctl enable nvidia-persistenced nvidia-fabricmanager 2>/dev/null || true
@@ -371,7 +373,7 @@ plain server/open set above.
 Hold branch against surprise upgrades:
 
 ```bash
-apt-mark hold nvidia-driver-<branch> nvidia-open-kernel-modules-<branch> nvidia-fabricmanager-<branch>
+apt-mark hold nvidia-driver-<branch>-open nvidia-fabricmanager-<branch>
 ```
 
 Secure Boot: if enabled and module load fails, enroll the MOK key
@@ -976,7 +978,8 @@ hostnames, working NAT updates.
 
 ## 11. GPU preparation: MIG on/off per physical GPU
 
-No workload may own a target GPU during this step (Step 5 check).
+No workload may own a target GPU during this step (stop GPU workloads
+before toggling MIG).
 
 ### 11A. MIG-off GPUs → whole-GPU VFIO
 
@@ -1123,9 +1126,9 @@ no auto-install (same rule as 4.2):
 # Inside guest:
 sudo apt purge -y 'nvidia-*' 2>/dev/null || true   # if wrong/mixed set present
 sudo apt install -y linux-headers-$(uname -r) build-essential dkms
-sudo apt install -y nvidia-driver-<branch> nvidia-open-kernel-modules-<branch>
+sudo apt install -y nvidia-driver-<branch>-open
 sudo apt install -y nvidia-fabricmanager-<branch>   # only if guest got fabric GPUs
-sudo apt-mark hold nvidia-driver-<branch> nvidia-open-kernel-modules-<branch>
+sudo apt-mark hold nvidia-driver-<branch>-open
 sudo systemctl start nvidia-fabricmanager 2>/dev/null || true
 sudo reboot
 nvidia-smi                        # expect full supported GPU

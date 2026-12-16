@@ -50,7 +50,7 @@ GPU plan (this single server) + **project allocation table in 10A.1**
 Driver jobs — install on **this host only** (pods install nothing):
 
 - **Host/node:** pinned server driver, **open kernel modules**
-  (`nvidia-driver-<branch>` + `nvidia-open-kernel-modules-<branch>`),
+  (`nvidia-driver-<branch>-open` open driver meta-package),
   headers/DKMS, `nvidia-fabricmanager-<branch>` on fabric GPUs,
   `nvidia-persistenced`. No auto-install. Container toolkit on host.
 - **Pods:** receive already-driven devices via GPU Operator/device
@@ -162,11 +162,11 @@ EOF
 sudo update-initramfs -u
 sudo apt update
 sudo apt install -y linux-headers-$(uname -r) build-essential dkms
-sudo apt install -y nvidia-driver-<branch> nvidia-open-kernel-modules-<branch>   # official NVIDIA repo, pinned branch
+sudo apt install -y nvidia-driver-<branch>-open   # official NVIDIA repo, pinned branch (open meta-package; do not mix with proprietary nvidia-driver-<branch>)
 sudo apt install -y nvidia-fabricmanager-<branch>   # fabric GPUs
 sudo apt install -y nvidia-persistenced
 sudo systemctl enable nvidia-persistenced nvidia-fabricmanager 2>/dev/null || true
-apt-mark hold nvidia-driver-<branch> nvidia-open-kernel-modules-<branch> nvidia-fabricmanager-<branch>
+apt-mark hold nvidia-driver-<branch>-open nvidia-fabricmanager-<branch>
 ```
 
 Secure Boot: enroll MOK key per distro docs if module load fails;
@@ -526,7 +526,7 @@ Verify: project at quota → next GPU pod stays `Forbidden`
 
 Mixed layouts are owned by migManager ConfigMap: changing a
 project's slice size = drain its pods → edit layout → recreate
-instances → test pod (Step 12). Manual layouts and migManager
+instances → test pod (Step 10). Manual layouts and migManager
 must not both own the same GPU.
 
 ### 10A.5 Pod rules users must follow (publish as project template)

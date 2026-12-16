@@ -158,10 +158,10 @@ EOF
 sudo update-initramfs -u
 sudo apt update
 sudo apt install -y linux-headers-$(uname -r) build-essential dkms
-sudo apt install -y nvidia-driver-<branch> nvidia-open-kernel-modules-<branch>   # official NVIDIA repo, pinned
+sudo apt install -y nvidia-driver-<branch>-open   # official NVIDIA repo, pinned (open meta-package; do not mix with proprietary)
 sudo apt install -y nvidia-fabricmanager-<branch>   # fabric GPUs
 sudo apt install -y nvidia-persistenced
-apt-mark hold nvidia-driver-<branch> nvidia-open-kernel-modules-<branch> nvidia-fabricmanager-<branch>
+apt-mark hold nvidia-driver-<branch>-open nvidia-fabricmanager-<branch>
 sudo systemctl start nvidia-fabricmanager nvidia-persistenced
 nvidia-smi && nvidia-smi -L
 ```
@@ -559,7 +559,7 @@ Verify: project at quota → next GPU pod stays `Forbidden`
 
 Mixed layouts are owned by migManager ConfigMap: changing a
 project's slice size = drain its pods → edit layout → recreate
-instances → test pod (Step 12). Manual layouts and migManager
+instances → test pod (Step 10). Manual layouts and migManager
 must not both own the same GPU.
 
 ### 10A.5 Pod rules users must follow (publish as project template)

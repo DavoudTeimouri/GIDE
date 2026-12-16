@@ -1,7 +1,7 @@
 # GPU Infrastructure Deployment Engine
 
-Provision GPU-accelerated virtual machines across hypervisors, with
-per-GPU MIG control and flexible VM networking (NAT, bridge, isolated).
+Provision GPU-accelerated virtual machines on KVM/libvirt hosts, with
+per-GPU MIG control and NAT-only VM networking (host gateway).
 
 Text-only manual guides. No scripts, no Ansible automation yet —
 automation follows after the manual steps are confirmed on a host.
