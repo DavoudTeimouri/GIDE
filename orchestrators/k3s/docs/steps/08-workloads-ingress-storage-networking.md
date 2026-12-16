@@ -1,4 +1,4 @@
-## 8. Workloads, ingress, storage, networking
+## 8. Workloads, Ingress, Storage, Networking
 
 Single-node defaults already installed (6.1): traefik ingress,
 ServiceLB, local-path. Customize explicitly:

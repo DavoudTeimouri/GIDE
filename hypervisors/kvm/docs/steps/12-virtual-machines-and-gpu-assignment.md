@@ -1,4 +1,4 @@
-## 12. Virtual machines and GPU assignment
+## 12. Virtual Machines and GPU Assignment
 
 Create/attach GPU per VM. Start from template clones (Step 10) when
 available; never attach a GPU to a running base template.

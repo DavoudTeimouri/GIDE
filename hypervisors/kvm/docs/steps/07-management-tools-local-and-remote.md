@@ -1,6 +1,6 @@
-## 7. Management tools (local and remote)
+## 7. Management Tools (Local and Remote)
 
-### Local (on host)
+### Local (on Host)
 
 ```bash
 virsh list --all            # domain states
@@ -10,7 +10,7 @@ virt-top                  # live domains (install: virt-top package)
 sudo journalctl -u libvirtd -f   # libvirt logs
 ```
 
-### Remote over SSH (recommended)
+### Remote Over SSH (Recommended)
 
 Host side: `ssh` server running, admin key in `authorized_keys`.
 User running `virsh` remotely needs `libvirt` group (Step 4) or
@@ -27,7 +27,7 @@ consider `qemu:///session` for unprivileged user domains), SSH port,
 (`libvirtd.conf` `listen_tls`, `auth-tls`) follow libvirt TLS docs —
 do not expose unauthenticated TCP libvirt to a network.
 
-### Browser / GUI (optional)
+### Browser / Gui (Optional)
 
 - **Cockpit** (`cockpit-machines`): `https://<host>:9090`, VM create/
   console/snapshots. Customize: firewall rule for 9090, TLS cert.

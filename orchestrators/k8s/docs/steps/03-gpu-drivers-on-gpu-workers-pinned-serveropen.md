@@ -1,4 +1,4 @@
-## 3. GPU drivers on GPU workers — pinned server/open
+## 3. GPU Drivers on GPU Workers — Pinned Server/Open
 
 **Follow the shared driver guide:** `docs/shared/nvidia-driver.md`
 (official repo, pinned server/open meta-package, headers, Fabric

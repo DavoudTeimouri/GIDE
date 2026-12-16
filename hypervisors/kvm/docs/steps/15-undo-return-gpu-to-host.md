@@ -1,4 +1,4 @@
-## 15. Undo / return GPU to host
+## 15. Undo / Return GPU to Host
 
 MIG GPU: `virsh destroy <vm>` →
 `nvidia-smi mig -i <gpu> -dgi` → `nvidia-smi -i <gpu> -mig 0`.

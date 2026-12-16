@@ -1,4 +1,4 @@
-## 5. MIG preparation on this server
+## 5. MIG Preparation on This Server
 
 **Follow the shared MIG guide:** `docs/shared/mig.md`
 (per-GPU on/off, profile listing, instance creation with `-C`,

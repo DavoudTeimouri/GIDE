@@ -1,8 +1,8 @@
-## 8. Required addons: GPU, ingress, storage, metrics
+## 8. Required Addons: GPU, Ingress, Storage, Metrics
 
 Install each explicitly; none come with kubeadm.
 
-### 8.1 GPU Operator (device plugin + MIG owner choice)
+### 8.1 GPU Operator (Device Plugin + MIG Owner Choice)
 
 Manual MIG (if operator MIG manager unused): follow the shared
 `docs/shared/mig.md` guide for per-GPU on/off, profile listing,
@@ -24,7 +24,7 @@ kubectl describe node <gpu-worker> | grep -i nvidia
 `single` → `nvidia.com/gpu: 1`; `mixed` → `nvidia.com/mig-<profile>: 1`
 with operator owning layouts. One owner only (manual XOR manager).
 
-### 8.2 Ingress controller (required)
+### 8.2 Ingress Controller (Required)
 
 ```bash
 helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx
@@ -39,7 +39,7 @@ by default.) Customize: LoadBalancer IP from LAN pool
 (metalLB) or NodePort + external records, TLS via cert-manager,
 class annotations. Pods publish via Ingress → Service → Pod on node IPs.
 
-### 8.3 Storage provisioner (required)
+### 8.3 Storage Provisioner (Required)
 
 Pick one CSI (Longhorn, NFS-CSI, local-path equivalent, cloud CSI)
 per its docs, pin version, set exactly one default class:
@@ -52,7 +52,7 @@ kubectl patch storageclass <chosen> -p '{"metadata":{"annotations":{"storageclas
 Test PVC bind + write from a pod. Customize: replicas/node paths,
 retention/reclaim policy.
 
-### 8.4 Metrics server (required for `kubectl top`)
+### 8.4 Metrics Server (Required for `kubectl Top`)
 
 ```bash
 kubectl apply -f <metrics-server-manifest-for-your-version>

@@ -1,4 +1,4 @@
-## 4. Container toolkit (bundled containerd)
+## 4. Container Toolkit (Bundled containerd)
 
 K3s bundles containerd — no separate runtime install. GPU pods need
 the NVIDIA Container Toolkit configured into K3s containerd.

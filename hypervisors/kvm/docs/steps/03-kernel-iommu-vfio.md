@@ -1,6 +1,6 @@
 ## 3. Kernel: IOMMU + VFIO
 
-### 3.1 Kernel parameters (Ubuntu/Debian)
+### 3.1 Kernel Parameters (Ubuntu/Debian)
 
 ```bash
 sudo cp /etc/default/grub /etc/default/grub.bak
@@ -35,7 +35,7 @@ Expected: parameters present, group count > 0.
 `intel_iommu=`/`amd_iommu=` vendor only, add `console=`/other params
 as needed. Never drop existing params without recording them.
 
-### 3.2 VFIO modules
+### 3.2 VFIO Modules
 
 ```bash
 sudo tee /etc/modules-load.d/vfio.conf >/dev/null <<'EOF'

@@ -1,4 +1,4 @@
-## 10. Test GPU workloads
+## 10. Test GPU Workloads
 
 ```yaml
 apiVersion: v1

@@ -1,4 +1,4 @@
-## 2. Host prerequisites (kernel, sysctl)
+## 2. Host Prerequisites (Kernel, sysctl)
 
 ```bash
 echo -e "overlay\nbr_netfilter" | sudo tee /etc/modules-load.d/k3s.conf

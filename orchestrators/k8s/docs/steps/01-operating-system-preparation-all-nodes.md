@@ -1,4 +1,4 @@
-## 1. Operating system preparation (all nodes)
+## 1. Operating System Preparation (All Nodes)
 
 Famous supported server distros:
 

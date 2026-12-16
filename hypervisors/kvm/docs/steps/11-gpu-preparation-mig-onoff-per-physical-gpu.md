@@ -1,9 +1,9 @@
-## 11. GPU preparation: MIG on/off per physical GPU
+## 11. GPU Preparation: MIG on/off per Physical GPU
 
 No workload may own a target GPU during this step (stop GPU workloads
 before toggling MIG).
 
-### 11A. MIG-off GPUs → whole-GPU VFIO
+### 11a. Mig-off GPUs → Whole-gpu VFIO
 
 Repeat per GPU planned MIG off:
 
@@ -31,7 +31,7 @@ Record BDF as the future PF source. **Customize:** nothing here — PF is
 the whole card. Rebind to host later with
 `echo nvidia > $DEV/driver_override` + remove/rescan (Step 15).
 
-### 11B. MIG-on GPUs → instances + VFs
+### 11b. Mig-on GPUs → Instances + Vfs
 
 ```bash
 sudo nvidia-smi -i <gpu-index> -mig 1

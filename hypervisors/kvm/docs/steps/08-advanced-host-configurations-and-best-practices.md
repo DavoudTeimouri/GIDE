@@ -1,4 +1,4 @@
-## 8. Advanced host configurations and best practices
+## 8. Advanced Host Configurations and Best Practices
 
 Apply what fits; record deviations in Step 0.
 

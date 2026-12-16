@@ -1,4 +1,4 @@
-## 9. Firewall (single host, LAN-facing)
+## 9. Firewall (Single Host, Lan-facing)
 
 Default K3s opens what it needs locally. Enforce LAN policy:
 

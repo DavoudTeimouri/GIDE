@@ -1,4 +1,4 @@
-## 9. Firewall between bare-metal nodes
+## 9. Firewall between Bare-metal Nodes
 
 Node IPs are LAN-reachable by design; firewall scopes flows:
 

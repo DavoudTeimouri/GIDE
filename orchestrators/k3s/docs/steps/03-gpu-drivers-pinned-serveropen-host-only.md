@@ -1,4 +1,4 @@
-## 3. GPU drivers — pinned server/open (host only)
+## 3. GPU Drivers — Pinned Server/Open (Host Only)
 
 Pre-checks:
 

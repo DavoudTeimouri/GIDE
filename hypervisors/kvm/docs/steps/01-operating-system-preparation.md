@@ -1,4 +1,4 @@
-## 1. Operating system preparation
+## 1. Operating System Preparation
 
 Pick a famous, currently supported server distro with a mature KVM
 stack. Tested patterns in this guide are written for Debian-family

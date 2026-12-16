@@ -1,4 +1,4 @@
-## 2. Host prerequisites (every node)
+## 2. Host Prerequisites (Every Node)
 
 ```bash
 cat <<'EOF' | sudo tee /etc/modules-load.d/k8s.conf

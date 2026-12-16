@@ -1,4 +1,4 @@
-## 6. Host network, routing, and gateway configuration
+## 6. Host Network, Routing, and Gateway Configuration
 
 Design: **the host is the only router and gateway for all VMs.**
 VMs live on host-local NAT bridges (`virbr0`, …). The host forwards
@@ -20,7 +20,7 @@ upstream LAN / internet
    tap0/tap1 …  VM NICs (guest MACs exist only east of virbr0)
 ```
 
-### 6.1 Inventory current host networking
+### 6.1 Inventory Current Host Networking
 
 ```bash
 ip -br link
@@ -33,7 +33,7 @@ cat /etc/resolv.conf
 Record uplink name, host IP/prefix, default gateway, DNS from Step 0.
 Expected before changes: one default route via `<gateway>` on uplink.
 
-### 6.2 Configure uplink IP, gateway, DNS (persistent)
+### 6.2 Configure Uplink IP, Gateway, DNS (Persistent)
 
 Ubuntu netplan example (`/etc/netplan/99-gide.yaml`). The host keeps
 its IP directly on the uplink NIC — **no host bridge `br0` is created
@@ -75,7 +75,7 @@ v6; keep VM NAT IPv4-only unless Step 9 network defines v6), MTU
 must match), VLAN on uplink (`eno1.100` subinterface becomes the
 uplink; host IP moves there, everything else unchanged).
 
-### 6.3 Enable host forwarding (guest ↔ uplink via host kernel)
+### 6.3 Enable Host Forwarding (Guest ↔ Uplink via Host Kernel)
 
 NAT needs forwarding between `virbr*` and uplink:
 
@@ -91,7 +91,7 @@ IPv6 guests (only if Step 9 network is dual-stack):
 **Customize:** persist via `/etc/sysctl.d/` (above) vs distro network
 service; never set forwarding without the firewall rules in 6.4.
 
-### 6.4 Host firewall + NAT policy (the enforcement point)
+### 6.4 Host Firewall + NAT Policy (the Enforcement Point)
 
 libvirt creates NAT MASQUERADE + FORWARD rules when the `default`
 network starts (Step 9). Verify and, if your firewall is strict,
@@ -136,7 +136,7 @@ NAT rules conflict with a strict ufw policy, prefer libvirt-managed
 rules + `ufw route allow` lines above over hand-written iptables
 MASQUERADE (which libvirt will duplicate/conflict with).
 
-### 6.5 Host routes for guests (read this before adding any route)
+### 6.5 Host Routes for Guests (Read This Before Adding Any Route)
 
 Routes fall into three classes. Only the first two are used here.
 
@@ -166,7 +166,7 @@ ip route get 8.8.8.8             # via uplink (host egress path)
 # from a guest: traceroute first hop = guest gateway = host virbr IP
 ```
 
-### 6.6 DNS path for guests
+### 6.6 DNS Path for Guests
 
 Guests use the libvirt network DNS (host `virbr` IP forwards/authoritative
 per `net-dumpxml`) or a guest-configured resolver reachable through
@@ -180,7 +180,7 @@ Never point guest DNS at a LAN-internal resolver that requires LAN
 reachability — that forces guest-to-LAN paths this design forbids;
 use host forwarder instead.
 
-### 6.7 Verify host-as-gateway before any VM exists
+### 6.7 Verify Host-as-gateway Before Any VM Exists
 
 ```bash
 virsh net-info default           # after Step 9 defines it; record now if already present

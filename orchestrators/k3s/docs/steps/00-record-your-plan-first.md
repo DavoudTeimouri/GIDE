@@ -1,4 +1,4 @@
-## 0. Record your plan first
+## 0. Record Your Plan First
 
 | Item | Your value |
 |---|---|

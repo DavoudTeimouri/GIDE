@@ -1,4 +1,4 @@
-## 0. Record your plan first
+## 0. Record Your Plan First
 
 Fill this table before changing anything. Everything later reads from it.
 

@@ -1,4 +1,4 @@
-## 4. Container runtime — containerd (required component)
+## 4. Container Runtime — containerd (Required Component)
 
 kubeadm does not bundle a runtime. Install system containerd:
 

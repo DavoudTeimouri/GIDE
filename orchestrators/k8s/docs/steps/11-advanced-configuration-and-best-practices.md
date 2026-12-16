@@ -1,4 +1,4 @@
-## 11. Advanced configuration and best practices
+## 11. Advanced Configuration and Best Practices
 
 - **HA control plane** (3 nodes + LB endpoint) for production;
   etcd backups scheduled off-node, restore tested

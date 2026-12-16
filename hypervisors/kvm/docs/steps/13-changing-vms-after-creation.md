@@ -1,4 +1,4 @@
-## 13. Changing VMs after creation
+## 13. Changing VMs after Creation
 
 All changes: shut guest down first unless noted live-capable.
 Edit safely: `virsh dumpxml <vm> > .gide-tmp/<vm>.xml`, edit file

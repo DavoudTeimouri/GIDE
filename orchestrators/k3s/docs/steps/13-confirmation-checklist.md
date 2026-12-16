@@ -1,4 +1,4 @@
-## 13. Confirmation checklist
+## 13. Confirmation Checklist
 
 - [ ] Single node Ready with control-plane + worker roles (6.1).
 - [ ] Pinned server/open driver; Fabric Manager ok (3). Toolkit merged (6.2).

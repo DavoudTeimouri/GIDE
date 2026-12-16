@@ -1,4 +1,4 @@
-## 16. Confirmation checklist
+## 16. Confirmation Checklist
 
 - [ ] Step 0 table complete, values from this host only.
 - [ ] OS supported/current; updates applied; IOMMU groups > 0.

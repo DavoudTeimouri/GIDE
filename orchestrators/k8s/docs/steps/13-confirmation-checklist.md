@@ -1,4 +1,4 @@
-## 13. Confirmation checklist
+## 13. Confirmation Checklist
 
 - [ ] Swap off, sysctl ok, nodes Ready with CNI + CoreDNS (1–2, 6–7).
 - [ ] containerd systemd-cgroup + toolkit consistent (4).

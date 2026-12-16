@@ -1,6 +1,6 @@
-## 6. Install K3s — all components on this single server
+## 6. Install K3s — All Components on This Single Server
 
-### 6.1 Server install (control plane + worker combined)
+### 6.1 Server Install (Control Plane + Worker Combined)
 
 ```bash
 curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=<pinned-version> sh -s - server \
@@ -28,7 +28,7 @@ This guide stays single-server by design.
 (`--node-taint` to keep workloads off control plane — usually **not**
 wanted single-server). Record final flags in Step 0 (no secrets).
 
-### 6.2 Container toolkit merge + restart
+### 6.2 Container Toolkit Merge + Restart
 
 ```bash
 sudo nvidia-ctk runtime configure --runtime=containerd   # merge snippet into K3s containerd config

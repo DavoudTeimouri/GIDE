@@ -1,4 +1,4 @@
-## 2. BIOS/firmware preparation
+## 2. BIOS/Firmware Preparation
 
 Reboot into BIOS/UEFI setup and enable:
 

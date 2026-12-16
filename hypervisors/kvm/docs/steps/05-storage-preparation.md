@@ -1,4 +1,4 @@
-## 5. Storage preparation
+## 5. Storage Preparation
 
 Default libvirt directory pool hosts VM disks. Prepare it deliberately.
 

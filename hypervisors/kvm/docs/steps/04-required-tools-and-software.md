@@ -1,4 +1,4 @@
-## 4. Required tools and software
+## 4. Required Tools and Software
 
 Pick the commands for your distro family.
 
@@ -28,7 +28,7 @@ kvm-ok
 virsh version && virsh list --all
 ```
 
-### 4.1 Choose correct GPU drivers — and where each one installs
+### 4.1 Choose Correct GPU Drivers — and Where Each One Installs
 
 Driver choice depends on **how the GPU reaches the VM**. Decide from
 the Step 0 GPU plan before installing anything. There are four
@@ -94,7 +94,7 @@ How to pick the branch:
 Confirm before install: Step 0 driver rows filled, plan A/B/C per GPU
 chosen, licensing for A rows confirmed or plan changed.
 
-### 4.2 Install host driver (Job A) — see shared reference
+### 4.2 Install Host Driver (Job a) — See Shared Reference
 
 **Follow the shared guide:** `docs/shared/nvidia-driver.md`
 (official repo registration, pinned server/open install, headers,

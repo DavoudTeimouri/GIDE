@@ -1,4 +1,4 @@
-## 12. Managing the single server (day-2)
+## 12. Managing the Single Server (Day-2)
 
 ```bash
 kubectl get nodes -o wide && kubectl top nodes

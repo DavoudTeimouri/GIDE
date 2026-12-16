@@ -1,4 +1,4 @@
-## 14. Reboot behavior
+## 14. Reboot Behavior
 
 MIG layout does not persist across reboot. After host reboot, in order:
 

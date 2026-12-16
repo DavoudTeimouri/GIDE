@@ -1,4 +1,4 @@
-## 12. Managing the cluster (day-2)
+## 12. Managing the Cluster (Day-2)
 
 ```bash
 kubectl get nodes -o wide && kubectl top nodes

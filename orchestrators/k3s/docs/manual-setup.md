@@ -27,21 +27,21 @@ LAN clients
 
 ## Steps
 
-- [Step 00: record your plan first](steps/00-record-your-plan-first.md)
-- [Step 01: operating system preparation](steps/01-operating-system-preparation.md)
-- [Step 02: host prerequisites kernel sysctl](steps/02-host-prerequisites-kernel-sysctl.md)
-- [Step 03: gpu drivers pinned serveropen host only](steps/03-gpu-drivers-pinned-serveropen-host-only.md)
-- [Step 04: container toolkit bundled containerd](steps/04-container-toolkit-bundled-containerd.md)
-- [Step 05: mig preparation on this server](steps/05-mig-preparation-on-this-server.md)
-- [Step 06: install k3s all components on this single server](steps/06-install-k3s-all-components-on-this-single-server.md)
-- [Step 07: gpu operator device plugin mig exposure](steps/07-gpu-operator-device-plugin-mig-exposure.md)
-- [Step 08: workloads ingress storage networking](steps/08-workloads-ingress-storage-networking.md)
-- [Step 09: firewall single host lan facing](steps/09-firewall-single-host-lan-facing.md)
-- [Step 10: test gpu workloads](steps/10-test-gpu-workloads.md)
-- [Step 11: advanced configuration and best practices](steps/11-advanced-configuration-and-best-practices.md)
-- [Step 12: managing the single server day 2](steps/12-managing-the-single-server-day-2.md)
-- [Step 13: confirmation checklist](steps/13-confirmation-checklist.md)
-- [Step 14: troubleshooting](steps/14-troubleshooting.md)
+- [Step 00: Record Your Plan First](steps/00-record-your-plan-first.md)
+- [Step 01: Operating System Preparation](steps/01-operating-system-preparation.md)
+- [Step 02: Host Prerequisites (Kernel, sysctl)](steps/02-host-prerequisites-kernel-sysctl.md)
+- [Step 03: GPU Drivers — Pinned Server/Open (Host Only)](steps/03-gpu-drivers-pinned-serveropen-host-only.md)
+- [Step 04: Container Toolkit (Bundled containerd)](steps/04-container-toolkit-bundled-containerd.md)
+- [Step 05: MIG Preparation on This Server](steps/05-mig-preparation-on-this-server.md)
+- [Step 06: Install K3s — All Components on This Single Server](steps/06-install-k3s-all-components-on-this-single-server.md)
+- [Step 07: GPU Operator / Device Plugin + MIG Exposure](steps/07-gpu-operator-device-plugin-mig-exposure.md)
+- [Step 08: Workloads, Ingress, Storage, Networking](steps/08-workloads-ingress-storage-networking.md)
+- [Step 09: Firewall (Single Host, Lan-facing)](steps/09-firewall-single-host-lan-facing.md)
+- [Step 10: Test GPU Workloads](steps/10-test-gpu-workloads.md)
+- [Step 11: Advanced Configuration and Best Practices](steps/11-advanced-configuration-and-best-practices.md)
+- [Step 12: Managing the Single Server (Day-2)](steps/12-managing-the-single-server-day-2.md)
+- [Step 13: Confirmation Checklist](steps/13-confirmation-checklist.md)
+- [Step 14: Troubleshooting](steps/14-troubleshooting.md)
 
 ## References
 

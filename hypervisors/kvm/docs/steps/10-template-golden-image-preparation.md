@@ -1,4 +1,4 @@
-## 10. Template (golden image) preparation
+## 10. Template (Golden Image) Preparation
 
 Build one clean VM, install OS + base tools, generalize, clone from it.
 

@@ -1,4 +1,4 @@
-## 9. VM networks: NAT only, everything through the host
+## 9. VM Networks: NAT Only, Everything Through the Host
 
 **Rule:** every VM NIC is `<interface type='network'>` on a libvirt
 NAT network (`default`/`virbr0` or your custom NAT network). No
@@ -17,7 +17,7 @@ IPs never exist on any physical network.
 | Guest → host services | guest → virbr gateway IP (DHCP/DNS; SSH only if opened) | management |
 | Host → guest (admin) | host local route via virbr (6.5), no LAN hop | console/SSH from host |
 
-### 9.1 Create/verify the NAT network (host side)
+### 9.1 Create/Verify the NAT Network (Host Side)
 
 Option A — built-in `default` (virbr0, 192.168.122.0/24):
 
@@ -71,7 +71,7 @@ sudo iptables -L FORWARD -n -v
 sysctl net.ipv4.ip_forward
 ```
 
-### 9.2 Guest side: NIC + addressing via host only
+### 9.2 Guest Side: Nic + Addressing via Host Only
 
 Domain NIC (every VM, no exceptions):
 
@@ -99,7 +99,7 @@ virsh net-dhcp-leases <nat-network>
 bridge fdb show br <virbr>
 ```
 
-### 9.3 Outbound (guest → anywhere)
+### 9.3 Outbound (Guest → Anywhere)
 
 Works by NAT (9.1). No guest route changes needed: guest default →
 host virbr gateway → host default route → `<gateway>` (6.5).
@@ -113,7 +113,7 @@ sudo tcpdump -i <uplink> -e -nn   # source MAC/IP = host only
 ip neigh show dev <uplink>        # host MAC only; guest MACs absent
 ```
 
-### 9.4 Inbound published services (host-mediated only)
+### 9.4 Inbound Published Services (Host-mediated Only)
 
 Unsolicited inbound to guests is denied. Publish per-service on the
 host — pick one pattern per service, record in Step 0:
@@ -151,7 +151,7 @@ Verify each published service end-to-end from LAN side:
 connect to host IP:port → correct guest service responds;
 `tcpdump` on uplink shows host MAC/IP only.
 
-### 9.5 Guest↔guest and guest↔host rules
+### 9.5 Guest↔guest and guest↔host Rules
 
 - Same NAT network: guests talk via bridge; host reaches guests via
   virbr route. Customize: static reservations so IPs stay predictable.
@@ -165,7 +165,7 @@ connect to host IP:port → correct guest service responds;
   nginx `listen`) so admin services are not accidentally LAN-published
   to guests beyond intent.
 
-### 9.6 What remains visible / limits
+### 9.6 What Remains Visible / Limits
 
 - Upstream sees: host MAC, host IP, host ports (published), traffic
   volume/timing. Never guest MAC/IP/hostname at L2/L3.

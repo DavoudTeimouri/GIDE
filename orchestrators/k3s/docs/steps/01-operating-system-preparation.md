@@ -1,4 +1,4 @@
-## 1. Operating system preparation
+## 1. Operating System Preparation
 
 Famous supported server distros:
 

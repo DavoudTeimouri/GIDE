@@ -1,4 +1,4 @@
-## 7. Join workers
+## 7. Join Workers
 
 GPU workers: Steps 3–5 done first (MIG instances Step 8/manual order).
 

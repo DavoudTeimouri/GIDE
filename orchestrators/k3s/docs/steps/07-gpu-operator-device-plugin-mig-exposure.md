@@ -1,4 +1,4 @@
-## 7. GPU Operator / device plugin + MIG exposure
+## 7. GPU Operator / Device Plugin + MIG Exposure
 
 Pick **one** path:
 

@@ -1,4 +1,4 @@
-## 5. Kubernetes packages — kubeadm/kubelet/kubectl (required)
+## 5. Kubernetes Packages — kubeadm/kubelet/kubectl (Required)
 
 Pin one version on **all** nodes. Add pkgs.k8s.io repo for that
 minor (per Kubernetes install docs), then Ubuntu/Debian pattern:

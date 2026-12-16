@@ -32,21 +32,21 @@ admins/workers --6443--> control-plane VIP/LB/DNS
 
 ## Steps
 
-- [Step 00: record your plan first](steps/00-record-your-plan-first.md)
-- [Step 01: operating system preparation all nodes](steps/01-operating-system-preparation-all-nodes.md)
-- [Step 02: host prerequisites every node](steps/02-host-prerequisites-every-node.md)
-- [Step 03: gpu drivers on gpu workers pinned serveropen](steps/03-gpu-drivers-on-gpu-workers-pinned-serveropen.md)
-- [Step 04: container runtime containerd required component](steps/04-container-runtime-containerd-required-component.md)
-- [Step 05: kubernetes packages kubeadmkubeletkubectl required](steps/05-kubernetes-packages-kubeadmkubeletkubectl-required.md)
-- [Step 06: control plane required networkingdns addons](steps/06-control-plane-required-networkingdns-addons.md)
-- [Step 07: join workers](steps/07-join-workers.md)
-- [Step 08: required addons gpu ingress storage metrics](steps/08-required-addons-gpu-ingress-storage-metrics.md)
-- [Step 09: firewall between bare metal nodes](steps/09-firewall-between-bare-metal-nodes.md)
-- [Step 10: test gpu workloads](steps/10-test-gpu-workloads.md)
-- [Step 11: advanced configuration and best practices](steps/11-advanced-configuration-and-best-practices.md)
-- [Step 12: managing the cluster day 2](steps/12-managing-the-cluster-day-2.md)
-- [Step 13: confirmation checklist](steps/13-confirmation-checklist.md)
-- [Step 14: troubleshooting](steps/14-troubleshooting.md)
+- [Step 00: Record Your Plan First](steps/00-record-your-plan-first.md)
+- [Step 01: Operating System Preparation (All Nodes)](steps/01-operating-system-preparation-all-nodes.md)
+- [Step 02: Host Prerequisites (Every Node)](steps/02-host-prerequisites-every-node.md)
+- [Step 03: GPU Drivers on GPU Workers — Pinned Server/Open](steps/03-gpu-drivers-on-gpu-workers-pinned-serveropen.md)
+- [Step 04: Container Runtime — containerd (Required Component)](steps/04-container-runtime-containerd-required-component.md)
+- [Step 05: Kubernetes Packages — kubeadm/kubelet/kubectl (Required)](steps/05-kubernetes-packages-kubeadmkubeletkubectl-required.md)
+- [Step 06: Control Plane + Required Networking/DNS Addons](steps/06-control-plane-required-networkingdns-addons.md)
+- [Step 07: Join Workers](steps/07-join-workers.md)
+- [Step 08: Required Addons: GPU, Ingress, Storage, Metrics](steps/08-required-addons-gpu-ingress-storage-metrics.md)
+- [Step 09: Firewall between Bare-metal Nodes](steps/09-firewall-between-bare-metal-nodes.md)
+- [Step 10: Test GPU Workloads](steps/10-test-gpu-workloads.md)
+- [Step 11: Advanced Configuration and Best Practices](steps/11-advanced-configuration-and-best-practices.md)
+- [Step 12: Managing the Cluster (Day-2)](steps/12-managing-the-cluster-day-2.md)
+- [Step 13: Confirmation Checklist](steps/13-confirmation-checklist.md)
+- [Step 14: Troubleshooting](steps/14-troubleshooting.md)
 
 ## References
 

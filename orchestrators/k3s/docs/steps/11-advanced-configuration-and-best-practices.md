@@ -1,4 +1,4 @@
-## 11. Advanced configuration and best practices
+## 11. Advanced Configuration and Best Practices
 
 - **Pin everything:** K3s, operator, toolkit, driver branch.
   Upgrade as a compatible set (matrix check before each bump).

@@ -1,6 +1,6 @@
-## 6. Control plane + required networking/DNS addons
+## 6. Control Plane + Required Networking/DNS Addons
 
-### 6.1 kubeadm init
+### 6.1 kubeadm Init
 
 Pick CNI + pod CIDR **before** init (must match CNI manifest):
 
@@ -27,7 +27,7 @@ plain LAN DNS/IP, no publishing layer (record in Step 0).
 kubeadm installs control plane + CoreDNS + kube-proxy automatically.
 CNI does **not** auto-install — next step is mandatory.
 
-### 6.2 CNI plugin (required) + CoreDNS verify
+### 6.2 CNI Plugin (Required) + Coredns Verify
 
 ```bash
 kubectl apply -f <cni-manifest-for-your-plugin-and-pod-cidr>
