@@ -1,0 +1,22 @@
+# GPU Operator values — pin chart + app versions together.
+# Install:
+#   helm repo add nvidia https://helm.ngn.nvidia.com/nvidia && helm repo update
+#   helm install gpu-operator nvidia/gpu-operator -n gpu-operator --create-namespace \
+#     --version <chart-version> -f /workspace/orchestrators/k8s/helm-values/gpu-operator.yaml
+driver:
+  enabled: false        # node driver pinned manually (guide Step 3); flip only on deliberate migration
+toolkit:
+  enabled: true
+devicePlugin:
+  enabled: true
+dcgm:
+  enabled: true
+migManager:
+  enabled: true
+mig:
+  strategy: single      # single | mixed (mixed -> layouts in migManager ConfigMap)
+# CDI / GFD toggles: set per operator docs for your version:
+# gfd:
+#   enabled: true
+# cdi:
+#   enabled: true

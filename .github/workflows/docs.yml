@@ -1,0 +1,50 @@
+name: docs-ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Markdown lint (common issues)
+        run: |
+          npx --yes markdownlint-cli@0.41.0 "**/*.md" \
+            --ignore node_modules \
+            --disable MD013 MD024 MD033 MD041
+
+      - name: Link check
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: --verbose --no-progress '**/*.md'
+          fail: true
+
+      - name: YAML validate (workspace manifests + helm values)
+        run: |
+          pip install --quiet pyyaml
+          python - <<'PY'
+          import pathlib, sys, yaml
+          bad = 0
+          for f in pathlib.Path('workspace').rglob('*.yaml'):
+              try:
+                  list(yaml.safe_load_all(f.read_text()))
+                  print('OK', f)
+              except Exception as e:
+                  print('FAIL', f, e); bad += 1
+          sys.exit(bad)
+          PY
+
+      - name: Structure check (expected step files exist)
+        run: |
+          test -f hypervisors/kvm/docs/manual-setup.md
+          test -d hypervisors/kvm/docs/steps
+          test -f orchestrators/k3s/docs/manual-setup.md
+          test -f orchestrators/k8s/docs/manual-setup.md
+          test -f docs/shared/nvidia-driver.md
+          test -f docs/shared/mig.md
+          test -f docs/versions.md
+          echo "structure OK"

@@ -4,7 +4,14 @@ Provision GPU-accelerated virtual machines on KVM/libvirt hosts, with
 per-GPU MIG control and NAT-only VM networking (host gateway).
 
 Text-only manual guides. No scripts, no Ansible automation yet —
-automation follows after the manual steps are confirmed on a host.
+automation follows after the manual steps are confirmed on a host
+(see `docs/automation-plan.md`).
+
+Shared references: `docs/shared/nvidia-driver.md`,
+`docs/shared/mig.md`, `docs/versions.md` (version matrix),
+`docs/secrets.md` (secrets policy), `CHANGELOG.md`.
+Local files: `workspace/orchestrators/` (manifests, configs,
+helm-values, tmp). CI: `docs-ci` (markdown lint, links, YAML).
 
 ## Hypervisors
 

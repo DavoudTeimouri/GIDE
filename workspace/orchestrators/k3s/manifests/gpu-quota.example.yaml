@@ -1,0 +1,13 @@
+# Copy to gpu-quota-<team>.yaml, set numbers per allocation table, apply, delete copy.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: gpu-quota
+  namespace: <team-a>
+spec:
+  hard:
+    requests.nvidia.com/gpu: "3"          # whole-GPU ceiling; delete key if MIG-only namespace
+    # requests.nvidia.com/mig-<profile>: "4"  # uncomment per mixed-strategy profile
+    requests.cpu: "32"
+    requests.memory: "128Gi"
+    pods: "50"
